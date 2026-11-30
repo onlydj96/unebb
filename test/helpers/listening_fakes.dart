@@ -148,6 +148,19 @@ class FakeListeningRepository implements ListeningRepository {
     if (error != null) throw error;
     recorded.add(attempt);
   }
+
+  final List<String> signed = [];
+
+  /// When set, every signing throws this.
+  Object? signError;
+
+  @override
+  Future<String> signAudioUrl(String audioPath) async {
+    final error = signError;
+    if (error != null) throw error;
+    signed.add(audioPath);
+    return 'https://audio.test/signed/$audioPath';
+  }
 }
 
 class FakeListeningAudioPlayer implements ListeningAudioPlayer {

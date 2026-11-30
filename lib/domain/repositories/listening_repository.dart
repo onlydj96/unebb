@@ -15,4 +15,9 @@ abstract interface class ListeningRepository {
 
   /// Stores [attempt] and the new profile state in one atomic server call.
   Future<void> recordAttempt(ListeningAttempt attempt);
+
+  /// A new signed URL for the learner's audio at [audioPath]
+  /// (`<user_id>/<item_id>.wav`). The URL an item comes with expires after
+  /// six hours; a resumed session may need the audio later than that.
+  Future<String> signAudioUrl(String audioPath);
 }

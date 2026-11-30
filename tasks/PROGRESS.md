@@ -234,6 +234,28 @@ tsc --strict (Edge Functions, Deno shim) → OK
 - `supabase functions deploy generate-explanation evaluate-answer generate-question`
 - Confirm the `evaluate-answer` model id (`gpt-5.6-luna`) exists for the account
 
+## Phase 21 — Resume an interrupted listening session (2026-12-01)
+
+Like the review's "continue previous session": a listening session cut off
+by closing the screen or the app can be picked up again.
+
+- [x] `ListeningSessionProgress` in `CacheService` (user-scoped, 24 h):
+      config, scores, session errors, level, the unanswered sentence
+- [x] `ListeningSessionNotifier.saveProgress / resume / savedProgress /
+      clearProgress`; saved after every answer and on pause / close
+- [x] `ListeningRepository.signAudioUrl`: a resumed sentence gets a fresh
+      signed URL (the original expires after 6 h)
+- [x] Session screen: "continue / start new" dialog for the same language
+- [x] Strings (en/ko): listeningResumeTitle, listeningResumeMessage
+
+### Verification (2026-12-01)
+
+```
+dart format            → formatted
+flutter analyze        → No issues found
+flutter test           → 307/307 passed
+```
+
 ## Phase 20 — Edit a word's definition (2026-11-30)
 
 The AI definition is the reference reviews grade against, so a learner can

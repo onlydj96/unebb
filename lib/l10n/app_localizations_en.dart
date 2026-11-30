@@ -900,6 +900,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get listeningAgain => 'Practice again';
 
   @override
+  String get listeningResumeTitle => 'Continue where you left off?';
+
+  @override
+  String listeningResumeMessage(int completed, int total, String topic) {
+    return 'Last time you answered $completed of $total sentences on \"$topic\".';
+  }
+
+  @override
   String get listeningErrorNegation => 'Negation';
 
   @override

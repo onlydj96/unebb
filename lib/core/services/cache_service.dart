@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unebb/domain/models/vocabulary_item.dart';
 import 'package:unebb/domain/models/memory_state.dart';
 import 'package:unebb/domain/models/deck.dart';
+import 'package:unebb/domain/models/listening_enums.dart';
+import 'package:unebb/domain/models/listening_item.dart';
 import 'package:unebb/features/auth/providers/auth_provider.dart';
 import 'package:unebb/features/auth/providers/profile_provider.dart';
 
@@ -19,6 +21,7 @@ abstract class CacheKeys {
   static const String vocabularySync = 'vocabulary_sync_cursor';
   static const String memoryStatesSync = 'memory_states_sync_cursor';
   static const String reviewSessionProgress = 'review_session_progress';
+  static const String listeningSessionProgress = 'listening_session_progress';
   static const String pendingMemoryStates = 'pending_memory_states';
 
   /// ID of the user the cached data belongs to.
@@ -33,6 +36,7 @@ abstract class CacheKeys {
     vocabularySync,
     memoryStatesSync,
     reviewSessionProgress,
+    listeningSessionProgress,
     pendingMemoryStates,
   ];
 }
@@ -162,6 +166,111 @@ class ReviewSessionProgress {
     final age = DateTime.now().difference(savedAt);
     // Progress expires after 24 hours
     return age.inHours < 24;
+  }
+}
+
+/// Cached listening session progress for resuming an interrupted session.
+///
+/// Holds what the session needs to go on where it stopped: the choices it
+/// was started with, the answers so far (for the summary) and the level as
+/// it stood after the last answer.
+class ListeningSessionProgress {
+  const ListeningSessionProgress({
+    required this.language,
+    required this.topic,
+    required this.length,
+    this.startBand,
+    required this.scores,
+    this.sessionErrors = const [],
+    required this.ability,
+    required this.displayBand,
+    required this.startAbility,
+    required this.startDisplayBand,
+    this.answersBefore = 0,
+    this.lastAnswerAt,
+    this.unsavedCount = 0,
+    this.item,
+    required this.savedAt,
+  });
+
+  final String language;
+  final String topic;
+
+  /// Sentences in the whole session.
+  final int length;
+  final CefrBand? startBand;
+
+  /// Scores of the answered sentences, in order.
+  final List<double> scores;
+
+  /// Error types of every answer so far.
+  final List<ListeningErrorType> sessionErrors;
+
+  /// The level after the last answer, and where the session started.
+  final double ability;
+  final int displayBand;
+  final double startAbility;
+  final int startDisplayBand;
+
+  /// Answers in the language before the session started.
+  final int answersBefore;
+  final DateTime? lastAnswerAt;
+
+  /// Answers whose save failed.
+  final int unsavedCount;
+
+  /// The sentence that was on screen but not answered yet, asked again on
+  /// resume. Null when the next sentence still has to be made.
+  final ListeningItem? item;
+  final DateTime savedAt;
+
+  int get completedCount => scores.length;
+  int get remainingCount => length - scores.length;
+
+  /// Progress expires after 24 hours, like review progress.
+  bool get isValid => DateTime.now().difference(savedAt).inHours < 24;
+
+  Map<String, dynamic> toJson() => {
+        'language': language,
+        'topic': topic,
+        'length': length,
+        'start_band': startBand?.label,
+        'scores': scores,
+        'session_errors': ListeningErrorType.listToJson(sessionErrors),
+        'ability': ability,
+        'display_band': displayBand,
+        'start_ability': startAbility,
+        'start_display_band': startDisplayBand,
+        'answers_before': answersBefore,
+        'last_answer_at': lastAnswerAt?.toUtc().toIso8601String(),
+        'unsaved_count': unsavedCount,
+        'item': item?.toJson(),
+        'saved_at': savedAt.toIso8601String(),
+      };
+
+  factory ListeningSessionProgress.fromJson(Map<String, dynamic> json) {
+    final lastAnswerAt = json['last_answer_at'] as String?;
+    final item = json['item'] as Map<String, dynamic>?;
+    return ListeningSessionProgress(
+      language: json['language'] as String,
+      topic: json['topic'] as String,
+      length: json['length'] as int,
+      startBand: CefrBand.tryParse(json['start_band'] as String?),
+      scores: [
+        for (final score in json['scores'] as List<dynamic>)
+          (score as num).toDouble(),
+      ],
+      sessionErrors: ListeningErrorType.listFromJson(json['session_errors']),
+      ability: (json['ability'] as num).toDouble(),
+      displayBand: json['display_band'] as int,
+      startAbility: (json['start_ability'] as num).toDouble(),
+      startDisplayBand: json['start_display_band'] as int,
+      answersBefore: json['answers_before'] as int? ?? 0,
+      lastAnswerAt: lastAnswerAt == null ? null : DateTime.parse(lastAnswerAt),
+      unsavedCount: json['unsaved_count'] as int? ?? 0,
+      item: item == null ? null : ListeningItem.fromJson(item),
+      savedAt: DateTime.parse(json['saved_at'] as String),
+    );
   }
 }
 
@@ -475,6 +584,36 @@ class CacheService {
     }
     return progress;
   }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Listening Session Progress Cache
+  // ─────────────────────────────────────────────────────────────────────────
+
+  Future<void> saveListeningProgress(ListeningSessionProgress progress) =>
+      _prefs.setString(
+        CacheKeys.listeningSessionProgress,
+        jsonEncode(progress.toJson()),
+      );
+
+  /// The saved progress, or null when there is none, it expired or it
+  /// cannot be read.
+  ListeningSessionProgress? getListeningProgress() {
+    final jsonStr = _prefs.getString(CacheKeys.listeningSessionProgress);
+    if (jsonStr == null) return null;
+    try {
+      final progress = ListeningSessionProgress.fromJson(
+        jsonDecode(jsonStr) as Map<String, dynamic>,
+      );
+      if (progress.isValid) return progress;
+    } catch (_) {
+      // Unreadable: dropped below like expired progress.
+    }
+    unawaited(clearListeningProgress());
+    return null;
+  }
+
+  Future<void> clearListeningProgress() =>
+      _prefs.remove(CacheKeys.listeningSessionProgress);
 
   // ─────────────────────────────────────────────────────────────────────────
   // Clear All Cache

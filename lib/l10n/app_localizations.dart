@@ -1658,6 +1658,18 @@ abstract class AppLocalizations {
   /// **'Practice again'**
   String get listeningAgain;
 
+  /// No description provided for @listeningResumeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue where you left off?'**
+  String get listeningResumeTitle;
+
+  /// No description provided for @listeningResumeMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Last time you answered {completed} of {total} sentences on \"{topic}\".'**
+  String listeningResumeMessage(int completed, int total, String topic);
+
   /// No description provided for @listeningErrorNegation.
   ///
   /// In en, this message translates to:

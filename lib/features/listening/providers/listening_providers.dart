@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:unebb/core/constants/languages.dart';
+import 'package:unebb/core/services/cache_service.dart';
 import 'package:unebb/core/utils/logger.dart';
 import 'package:unebb/data/repositories/providers.dart';
 import 'package:unebb/data/services/listening_audio_player.dart';
@@ -317,6 +318,132 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
     await _showItem(epoch, index: 0, pending: null);
   }
 
+  /// Goes on with an interrupted session: the answers so far count toward
+  /// the summary, the level continues from the last answer, and a sentence
+  /// left unanswered is asked again. Its plays start over, like a word
+  /// asked again in a resumed review: listening again after a break is not
+  /// help.
+  Future<void> resume(ListeningSessionProgress progress) async {
+    final epoch = ++_epoch;
+    _config = ListeningSessionConfig(
+      language: progress.language,
+      topic: progress.topic,
+      length: progress.length,
+      startBand: progress.startBand,
+    );
+    _prefetch = null;
+    _retryAction = () => resume(progress);
+    _answersBefore = progress.answersBefore;
+    _lastAnswerAt = progress.lastAnswerAt;
+    final index = progress.completedCount;
+    _emit(ListeningSessionState(
+      phase: ListeningPhase.loading,
+      language: progress.language,
+      length: progress.length,
+      index: index,
+      ability: progress.ability,
+      displayBand: progress.displayBand,
+      startAbility: progress.startAbility,
+      startDisplayBand: progress.startDisplayBand,
+      scores: progress.scores,
+      sessionErrors: progress.sessionErrors,
+      unsavedCount: progress.unsavedCount,
+    ));
+
+    // None of these throw: each falls back to a default.
+    _nativeLanguage = await readNativeLanguage(_ref);
+    final recentErrors = await _recentErrors();
+    final saved = progress.item;
+    final item = saved == null ? null : await _withFreshAudio(saved);
+    if (!_isCurrent(epoch)) return;
+    _weakSpots = _levels.weakSpots(recentErrors);
+    await _showItem(
+      epoch,
+      index: index,
+      pending: item == null ? null : Future.value(item),
+    );
+  }
+
+  /// [item] with a newly signed audio URL: the one it came with expires six
+  /// hours after the sentence was made. Keeps that URL when signing fails
+  /// (e.g. offline); it may still be valid.
+  Future<ListeningItem> _withFreshAudio(ListeningItem item) async {
+    if (item.audioPath.isEmpty) return item;
+    try {
+      final url = await _ref
+          .read(listeningRepositoryProvider)
+          .signAudioUrl(item.audioPath);
+      return item.copyWith(audioUrl: url);
+    } catch (e) {
+      AppLogger.warning('Could not renew the listening audio URL', details: e);
+      return item;
+    }
+  }
+
+  // ── Progress persistence ─────────────────────────────────────────────────
+
+  /// Saved progress of an unfinished session in [language], if any.
+  ListeningSessionProgress? savedProgress(String language) {
+    try {
+      final progress = _ref.read(cacheServiceProvider).getListeningProgress();
+      if (progress == null ||
+          progress.language != SupportedLanguages.normalize(language) ||
+          progress.completedCount == 0 ||
+          progress.remainingCount <= 0) {
+        return null;
+      }
+      return progress;
+    } catch (e) {
+      AppLogger.warning('Failed to read listening progress', details: e);
+      return null;
+    }
+  }
+
+  /// Saves where the session stands so it can be resumed later. Called after
+  /// every answer and when the app is left or the screen closed. Nothing is
+  /// saved before the first answer; a finished session clears it.
+  Future<void> saveProgress() async {
+    if (!mounted) return;
+    final answered = state.scores.length;
+    if (state.length == 0 || answered == 0) return;
+    try {
+      final cache = _ref.read(cacheServiceProvider);
+      if (answered >= state.length) {
+        await cache.clearListeningProgress();
+        return;
+      }
+      await cache.saveListeningProgress(ListeningSessionProgress(
+        language: _config.language,
+        topic: _config.topic,
+        length: _config.length,
+        startBand: _config.startBand,
+        scores: state.scores,
+        sessionErrors: state.sessionErrors,
+        ability: state.ability,
+        displayBand: state.displayBand,
+        startAbility: state.startAbility,
+        startDisplayBand: state.startDisplayBand,
+        answersBefore: _answersBefore,
+        lastAnswerAt: _lastAnswerAt,
+        unsavedCount: state.unsavedCount,
+        // The sentence on screen, as long as it is not answered.
+        item: state.index == answered ? state.item : null,
+        savedAt: DateTime.now(),
+      ));
+    } catch (e) {
+      AppLogger.warning('Failed to save listening progress', details: e);
+    }
+  }
+
+  /// Drops saved progress (the learner chose to start a new session).
+  Future<void> clearProgress() async {
+    try {
+      await _ref.read(cacheServiceProvider).clearListeningProgress();
+    } catch (e) {
+      AppLogger.warning('Failed to clear listening progress', details: e);
+    }
+  }
+
   /// Weak spots are an extra: without them every item is a regular one.
   Future<List<ListeningErrorType>> _recentErrors() async {
     try {
@@ -560,6 +687,9 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
       sessionErrors: [...state.sessionErrors, ...errors],
       isPlaying: false,
     ));
+    // Also when the app was left while this answer was being checked: the
+    // progress saved then still shows the sentence as unanswered.
+    unawaited(saveProgress());
   }
 
   /// Saves in the background; a failure does not stop the session.

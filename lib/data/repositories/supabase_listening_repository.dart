@@ -86,4 +86,12 @@ class SupabaseListeningRepository implements ListeningRepository {
       'p_answered_at': attempt.answeredAt.toUtc().toIso8601String(),
     });
   }
+
+  /// Same lifetime as the URLs `generate-listening-item` returns.
+  static const _audioUrlTtl = Duration(hours: 6);
+
+  @override
+  Future<String> signAudioUrl(String audioPath) => _client.storage
+      .from('listening-audio')
+      .createSignedUrl(audioPath, _audioUrlTtl.inSeconds);
 }

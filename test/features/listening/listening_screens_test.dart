@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:unebb/core/services/cache_service.dart';
 import 'package:unebb/data/repositories/providers.dart';
 import 'package:unebb/domain/models/listening_enums.dart';
 import 'package:unebb/domain/models/listening_profile.dart';
@@ -179,6 +183,88 @@ void main() {
       await tester.tap(find.text('Retry'));
       await _settle(tester);
       expect(find.text('What did you hear?'), findsOneWidget);
+    });
+  });
+
+  group('resume', () {
+    /// Prefs holding a Spanish travel session left after 2 of 5 sentences.
+    Map<String, Object> unfinished({String language = 'Spanish'}) => {
+          CacheKeys.owner: kTestUserId,
+          CacheKeys.listeningSessionProgress: jsonEncode(
+            ListeningSessionProgress(
+              language: language,
+              topic: 'travel',
+              length: 5,
+              scores: const [0.5, 1.0],
+              ability: 3.6,
+              displayBand: 3,
+              startAbility: 3.5,
+              startDisplayBand: 3,
+              savedAt: DateTime.now(),
+            ).toJson(),
+          ),
+        };
+
+    const dailyLife = ListeningSessionScreen(
+      config: ListeningSessionConfig(
+        language: 'Spanish',
+        topic: 'daily life',
+        length: 10,
+      ),
+    );
+
+    testWidgets('offers to continue an unfinished session', (tester) async {
+      final ai = FakeListeningAiService();
+      await tester.pumpWidget(await testApp(
+        dailyLife,
+        overrides: _overrides(repository: FakeListeningRepository(), ai: ai),
+        prefs: unfinished(),
+      ));
+      await _settle(tester);
+
+      expect(find.text('Continue where you left off?'), findsOneWidget);
+      expect(
+        find.text('Last time you answered 2 of 5 sentences on "Travel".'),
+        findsOneWidget,
+      );
+      expect(ai.generated, isEmpty);
+
+      await tester.tap(find.text('Continue'));
+      await _settle(tester);
+
+      expect(find.text('3 / 5'), findsOneWidget);
+      expect(find.text('What did you hear?'), findsOneWidget);
+      expect(ai.generated.first.topic, 'travel');
+    });
+
+    testWidgets('starting over drops the unfinished session', (tester) async {
+      final ai = FakeListeningAiService();
+      await tester.pumpWidget(await testApp(
+        dailyLife,
+        overrides: _overrides(repository: FakeListeningRepository(), ai: ai),
+        prefs: unfinished(),
+      ));
+      await _settle(tester);
+
+      await tester.tap(find.text('Start New'));
+      await _settle(tester);
+
+      expect(find.text('1 / 10'), findsOneWidget);
+      expect(ai.generated.first.topic, 'daily life');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(CacheKeys.listeningSessionProgress), isNull);
+    });
+
+    testWidgets('a session in another language is not offered', (tester) async {
+      await tester.pumpWidget(await testApp(
+        dailyLife,
+        overrides: _overrides(repository: FakeListeningRepository()),
+        prefs: unfinished(language: 'Japanese'),
+      ));
+      await _settle(tester);
+
+      expect(find.text('Continue where you left off?'), findsNothing);
+      expect(find.text('1 / 10'), findsOneWidget);
     });
   });
 }

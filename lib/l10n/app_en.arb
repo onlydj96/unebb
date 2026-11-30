@@ -467,6 +467,21 @@
     }
   },
   "listeningAgain": "Practice again",
+  "listeningResumeTitle": "Continue where you left off?",
+  "listeningResumeMessage": "Last time you answered {completed} of {total} sentences on \"{topic}\".",
+  "@listeningResumeMessage": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "topic": {
+        "type": "String"
+      }
+    }
+  },
   "listeningErrorNegation": "Negation",
   "listeningErrorTense": "Tense",
   "listeningErrorNumber": "Numbers & times",

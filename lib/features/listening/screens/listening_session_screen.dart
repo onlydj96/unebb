@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:unebb/core/l10n/l10n.dart';
+import 'package:unebb/core/services/cache_service.dart';
 import 'package:unebb/core/theme/app_colors.dart';
 import 'package:unebb/core/theme/app_radius.dart';
 import 'package:unebb/core/theme/app_spacing.dart';
+import 'package:unebb/core/theme/app_theme.dart';
 import 'package:unebb/core/theme/app_tone.dart';
 import 'package:unebb/core/theme/app_typography.dart';
 import 'package:unebb/core/utils/error_messages.dart';
@@ -35,25 +37,90 @@ class ListeningSessionScreen extends ConsumerStatefulWidget {
       _ListeningSessionScreenState();
 }
 
-class _ListeningSessionScreenState
-    extends ConsumerState<ListeningSessionScreen> {
+class _ListeningSessionScreenState extends ConsumerState<ListeningSessionScreen>
+    with WidgetsBindingObserver {
   final _answer = TextEditingController();
 
-  ListeningSessionNotifier get _notifier =>
-      ref.read(listeningSessionProvider.notifier);
+  /// Captured up front: `ref` cannot be used inside [dispose].
+  late final ListeningSessionNotifier _notifier;
 
   @override
   void initState() {
     super.initState();
+    _notifier = ref.read(listeningSessionProvider.notifier);
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _notifier.start(widget.config);
+      if (mounted) _begin();
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    // Closed mid-session: keep the place for next time.
+    _notifier.saveProgress();
     _answer.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _notifier.saveProgress();
+    }
+  }
+
+  /// Offers to continue an unfinished session in this language, otherwise
+  /// starts the one chosen on the listening tab.
+  Future<void> _begin() async {
+    final saved = _notifier.savedProgress(widget.config.language);
+    if (saved != null) {
+      final resume = await _showResumeDialog(saved);
+      if (!mounted) return;
+      if (resume == null) {
+        // Dismissed (e.g. Android back): leave and keep the saved progress.
+        _close();
+        return;
+      }
+      if (resume) {
+        await _notifier.resume(saved);
+        return;
+      }
+      await _notifier.clearProgress();
+    }
+    await _notifier.start(widget.config);
+  }
+
+  Future<bool?> _showResumeDialog(ListeningSessionProgress progress) {
+    final l10n = context.l10n;
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.listeningResumeTitle),
+        content: Text(
+          l10n.listeningResumeMessage(
+            progress.completedCount,
+            progress.length,
+            topicLabel(l10n, progress.topic),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.startNewSession),
+          ),
+          FilledButton(
+            style: AppTheme.compactButton,
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.continueSession),
+          ),
+        ],
+      ),
+    );
   }
 
   void _close() {

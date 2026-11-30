@@ -396,6 +396,14 @@ memory are different skills, and mixing them would corrupt SM-2 scheduling.
   builds for); slow play uses the player's playback rate.
 - A failed save of an attempt does not stop the session; the summary tells the
   learner how many results were not saved.
+- Resume (like an interrupted review): the session's place is kept on the
+  device after every answer and when the app is left or the screen closed
+  (`listening_session_progress`, 24 h, one session per account). Opening a
+  session in the same language then asks "continue / start new". Continuing
+  keeps the topic, length, answers so far (for the summary) and the level
+  after the last answer; a sentence left unanswered is asked again with a
+  newly signed audio URL (plays start over), otherwise the next one is
+  generated. Nothing is kept before the first answer.
 
 ## Follow-ups (not in this version)
 

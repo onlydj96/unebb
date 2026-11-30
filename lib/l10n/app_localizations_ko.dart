@@ -855,6 +855,14 @@ class AppLocalizationsKo extends AppLocalizations {
   String get listeningAgain => '한 번 더';
 
   @override
+  String get listeningResumeTitle => '이어서 들을까요?';
+
+  @override
+  String listeningResumeMessage(int completed, int total, String topic) {
+    return '지난번 \'$topic\' 연습에서 $total문장 중 $completed문장을 풀었어요.';
+  }
+
+  @override
   String get listeningErrorNegation => '부정 표현';
 
   @override
