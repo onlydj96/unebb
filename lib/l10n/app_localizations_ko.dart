@@ -438,6 +438,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get editWord => '단어 수정';
 
   @override
+  String get definitionRequired => '정의를 입력해 주세요';
+
+  @override
+  String get definitionEditHelper =>
+      '복습 채점의 기준이 되는 정의예요. AI 설명을 다시 만들어도 직접 고친 정의는 유지돼요.';
+
+  @override
   String get saveChanges => '변경 사항 저장';
 
   @override

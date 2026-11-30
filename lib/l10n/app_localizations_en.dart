@@ -460,6 +460,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editWord => 'Edit Word';
 
   @override
+  String get definitionRequired => 'Please enter a definition';
+
+  @override
+  String get definitionEditHelper =>
+      'Reviews check your answers against this definition. It stays when the AI content is regenerated.';
+
+  @override
   String get saveChanges => 'Save changes';
 
   @override

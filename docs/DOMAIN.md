@@ -10,7 +10,8 @@ Fields:
 - userId
 - word
 - language
-- definition (nullable — AI generated)
+- definition (nullable — AI generated, the learner may rewrite it)
+- definitionEdited (true once the learner rewrote the definition; AI regeneration keeps it)
 - explanation (nullable — AI generated, Korean)
 - usage (nullable — AI generated)
 - examples (nullable — AI generated, list)
@@ -20,7 +21,7 @@ Fields:
 - createdAt
 - updatedAt
 
-Note: User provides `word` and `language` only. All other fields are populated by the `generate-explanation` Edge Function.
+Note: User provides `word` and `language`. All other fields are populated by the `generate-explanation` Edge Function; afterwards the learner can rewrite `definition` on the edit word screen.
 
 ## MemoryState
 

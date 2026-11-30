@@ -914,6 +914,18 @@ abstract class AppLocalizations {
   /// **'Edit Word'**
   String get editWord;
 
+  /// No description provided for @definitionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a definition'**
+  String get definitionRequired;
+
+  /// No description provided for @definitionEditHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviews check your answers against this definition. It stays when the AI content is regenerated.'**
+  String get definitionEditHelper;
+
   /// No description provided for @saveChanges.
   ///
   /// In en, this message translates to:

@@ -220,6 +220,8 @@
   "wordHintExample": "e.g. ephemeral",
   "wordRequired": "Please enter a word",
   "editWord": "Edit Word",
+  "definitionRequired": "Please enter a definition",
+  "definitionEditHelper": "Reviews check your answers against this definition. It stays when the AI content is regenerated.",
   "saveChanges": "Save changes",
   "deleteWordTitle": "Delete word?",
   "deleteWordMessage": "Remove \"{word}\" from your vocabulary? This cannot be undone.",

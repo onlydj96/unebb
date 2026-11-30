@@ -14,6 +14,9 @@ abstract class VocabularyItem with _$VocabularyItem {
     // AI-generated fields — null until generate-explanation runs
     String? pronunciation,
     String? definition,
+    // True once the learner rewrote [definition] themselves: regenerating the
+    // AI content keeps it instead of replacing it.
+    @Default(false) bool definitionEdited,
     String? explanation,
     String? usage,
     List<String>? examples,

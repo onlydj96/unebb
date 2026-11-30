@@ -234,6 +234,35 @@ tsc --strict (Edge Functions, Deno shim) → OK
 - `supabase functions deploy generate-explanation evaluate-answer generate-question`
 - Confirm the `evaluate-answer` model id (`gpt-5.6-luna`) exists for the account
 
+## Phase 20 — Edit a word's definition (2026-11-30)
+
+The AI definition is the reference reviews grade against, so a learner can
+now rewrite it when theirs fits better (e.g. "no fue hasta A que B" →
+"A하고 나서야 비로소 B했다").
+
+- [x] Edit word screen: a Definition field (shown once the word has one,
+      required), saved with the spelling / language
+- [x] `VocabularyItem.definitionEdited` (column `definition_edited`):
+      `updateWord(item, definition:)` marks a changed definition as the
+      learner's; renaming keeps it and regenerates only the rest
+- [x] `generate-explanation` keeps an edited definition, and skips its write
+      when the learner rewrote the definition while it was generating
+- [x] Strings (en/ko): definitionRequired, definitionEditHelper
+
+### Verification (2026-11-30)
+
+```
+dart format lib test   → formatted
+flutter analyze        → No issues found
+flutter test           → 295/295 passed
+deno test              → not run (Deno not installed locally)
+```
+
+### Deployed (2026-11-30)
+- [x] `supabase db push` — migration `20261201000001` (saving a word sends
+      `definition_edited`; without it the save failed with PGRST204)
+- [x] `supabase functions deploy generate-explanation`
+
 ## Phase 19 — Listening practice (2026-11-30)
 
 The second learning feature (docs/LISTENING.md): pick a language and a

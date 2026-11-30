@@ -30,21 +30,33 @@ class EditWordScreen extends ConsumerStatefulWidget {
 class _EditWordScreenState extends ConsumerState<EditWordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _wordController = TextEditingController();
+  final _definitionController = TextEditingController();
   String? _selectedLanguage;
   bool _isLoading = false;
   VocabularyItem? _original;
 
+  /// Whether the word has a definition to edit. It may arrive after the
+  /// screen opened (AI content still generating), so it is filled in then.
+  bool _hasDefinition = false;
+
   @override
   void dispose() {
     _wordController.dispose();
+    _definitionController.dispose();
     super.dispose();
   }
 
   void _initFrom(VocabularyItem item) {
-    if (_original != null) return;
-    _original = item;
-    _wordController.text = item.word;
-    _selectedLanguage = item.language;
+    if (_original == null) {
+      _original = item;
+      _wordController.text = item.word;
+      _selectedLanguage = item.language;
+    }
+    final definition = item.definition?.trim() ?? '';
+    if (!_hasDefinition && definition.isNotEmpty) {
+      _hasDefinition = true;
+      _definitionController.text = definition;
+    }
   }
 
   Future<void> _updateWord() async {
@@ -59,6 +71,7 @@ class _EditWordScreenState extends ConsumerState<EditWordScreen> {
               word: _wordController.text.trim(),
               language: _selectedLanguage ?? original.language,
             ),
+            definition: _hasDefinition ? _definitionController.text : null,
           );
       if (mounted) context.pop();
     } on DuplicateWordException catch (e) {
@@ -185,12 +198,38 @@ class _EditWordScreenState extends ConsumerState<EditWordScreen> {
                     ),
                     autofocus: true,
                     textCapitalization: TextCapitalization.none,
-                    textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => _updateWord(),
+                    textInputAction: _hasDefinition
+                        ? TextInputAction.next
+                        : TextInputAction.done,
+                    onFieldSubmitted: (_) {
+                      if (!_hasDefinition) _updateWord();
+                    },
                     validator: (v) => v == null || v.trim().isEmpty
                         ? l10n.wordRequired
                         : null,
                   ),
+                  if (_hasDefinition) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      controller: _definitionController,
+                      style: AppTypography.bodyLarge,
+                      decoration: InputDecoration(
+                        labelText: l10n.definition,
+                        helperText: l10n.definitionEditHelper,
+                        helperMaxLines: 2,
+                      ),
+                      // Wraps over several lines; the keyboard's action key
+                      // saves instead of adding a line break.
+                      minLines: 2,
+                      maxLines: null,
+                      keyboardType: TextInputType.text,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => _updateWord(),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? l10n.definitionRequired
+                          : null,
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.md),
                   LearningLanguageDropdown(
                     value: _selectedLanguage ?? _original!.language,

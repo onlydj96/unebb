@@ -233,6 +233,104 @@ void main() {
       expect(saved.definition, latest.definition);
       expect(env.explanationService.calls, isEmpty);
     });
+
+    test("rewriting the definition saves it as the learner's own", () async {
+      final env = _Env(words: [vocab('a', word: 'no fue hasta A que B')]);
+      final c = await env.container();
+      final item = (await c.read(vocabularyNotifierProvider.future)).single;
+
+      final saved = await _vocab(c).updateWord(
+        item,
+        definition: '  A하고 나서야 비로소 B했다 ',
+      );
+
+      expect(saved.definition, 'A하고 나서야 비로소 B했다');
+      expect(saved.definitionEdited, isTrue);
+      // The rest of the content is untouched and nothing is regenerated.
+      expect(saved.explanation, item.explanation);
+      expect(env.explanationService.calls, isEmpty);
+      expect(env.vocabRepo.items.single.definition, 'A하고 나서야 비로소 B했다');
+      expect(
+        c.read(vocabularyNotifierProvider).requireValue.single.definition,
+        'A하고 나서야 비로소 B했다',
+      );
+    });
+
+    test('an unchanged or empty definition stays the AI one', () async {
+      final env = _Env(words: [vocab('a', definition: 'AI definition')]);
+      final c = await env.container();
+      final item = (await c.read(vocabularyNotifierProvider.future)).single;
+
+      final same =
+          await _vocab(c).updateWord(item, definition: ' AI definition ');
+      final empty = await _vocab(c).updateWord(item, definition: '   ');
+
+      for (final saved in [same, empty]) {
+        expect(saved.definition, 'AI definition');
+        expect(saved.definitionEdited, isFalse);
+      }
+    });
+
+    test("renaming keeps the learner's definition and regenerates the rest",
+        () async {
+      final env = _Env(words: [
+        vocab('a', word: 'no fue hasta que')
+            .copyWith(definition: '~하고 나서야', definitionEdited: true),
+      ]);
+      final c = await env.container();
+      final item = (await c.read(vocabularyNotifierProvider.future)).single;
+
+      final saved = await _vocab(c)
+          .updateWord(item.copyWith(word: 'no fue hasta A que B'));
+
+      expect(saved.definition, '~하고 나서야');
+      expect(saved.explanation, isNull);
+      await pumpEventQueue();
+      expect(env.explanationService.calls, ['a']);
+      final current = c.read(vocabularyNotifierProvider).requireValue.single;
+      expect(current.definition, '~하고 나서야');
+      expect(current.definitionEdited, isTrue);
+      expect(
+          current.explanation, 'generated explanation of no fue hasta A que B');
+    });
+
+    test('renaming and rewriting the definition in one save keeps both',
+        () async {
+      final env = _Env(words: [vocab('a', word: 'affect')]);
+      final c = await env.container();
+      final item = (await c.read(vocabularyNotifierProvider.future)).single;
+
+      await _vocab(c).updateWord(
+        item.copyWith(word: 'effect'),
+        definition: 'a result',
+      );
+      await pumpEventQueue();
+
+      expect(env.explanationService.calls, ['a']);
+      final current = c.read(vocabularyNotifierProvider).requireValue.single;
+      expect(current.word, 'effect');
+      expect(current.definition, 'a result');
+      expect(current.explanation, 'generated explanation of effect');
+    });
+
+    test(
+        'regenerating Japanese content for readings keeps an edited definition',
+        () async {
+      final env = _Env(words: [
+        vocab('a', word: '病院', language: 'Japanese', pronunciation: '/byōin/')
+            .copyWith(definition: '병원 (내가 쓴 정의)', definitionEdited: true),
+      ]);
+      env.explanationService.pronunciation = 'びょういん';
+      final c = await env.container();
+      final item = (await c.read(vocabularyNotifierProvider.future)).single;
+
+      final refreshed =
+          await c.read(aiContentProvider.notifier).ensureCurrent(item);
+
+      expect(env.explanationService.calls, ['a']);
+      expect(refreshed!.pronunciation, 'びょういん');
+      expect(refreshed.definition, '병원 (내가 쓴 정의)');
+    });
   });
 
   group('cache', () {
