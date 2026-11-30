@@ -1,0 +1,331 @@
+// Flow tests for ListeningSessionNotifier: the real state machine against
+// in-memory fakes (no Supabase, no network, no audio device).
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:unebb/data/repositories/providers.dart';
+import 'package:unebb/domain/models/listening_enums.dart';
+import 'package:unebb/domain/models/listening_profile.dart';
+import 'package:unebb/features/auth/providers/auth_provider.dart';
+import 'package:unebb/features/auth/providers/profile_provider.dart';
+import 'package:unebb/features/listening/providers/listening_providers.dart';
+
+import '../../helpers/fakes.dart';
+import '../../helpers/listening_fakes.dart';
+
+class _Env {
+  _Env({ListeningProfile? profile, List<ListeningErrorType>? recentErrors})
+      : repository = FakeListeningRepository(
+          profile: profile,
+          recentErrors: recentErrors ?? const [],
+        );
+
+  final FakeListeningRepository repository;
+  final ai = FakeListeningAiService();
+  final player = FakeListeningAudioPlayer();
+  late final ProviderContainer container;
+
+  ListeningSessionNotifier get notifier =>
+      container.read(listeningSessionProvider.notifier);
+  ListeningSessionState get state => container.read(listeningSessionProvider);
+
+  Future<void> start({
+    int length = 3,
+    CefrBand? startBand = CefrBand.b1,
+    String language = 'Spanish',
+  }) async {
+    container = ProviderContainer(overrides: [
+      currentUserIdProvider.overrideWithValue(kTestUserId),
+      listeningRepositoryProvider.overrideWithValue(repository),
+      listeningAiServiceProvider.overrideWithValue(ai),
+      listeningAudioPlayerProvider.overrideWithValue(player),
+      profileProvider.overrideWith((ref) async => const UserProfile(
+            id: kTestUserId,
+            displayName: 'Tester',
+            nativeLanguage: 'Korean',
+            learningLanguage: 'Spanish',
+          )),
+    ]);
+    addTearDown(container.dispose);
+    // Keep the auto-disposed session alive for the whole test.
+    container.listen(listeningSessionProvider, (_, __) {});
+    await notifier.start(ListeningSessionConfig(
+      language: language,
+      topic: 'travel',
+      length: length,
+      startBand: startBand,
+    ));
+    await pumpEventQueue();
+  }
+}
+
+void main() {
+  test('a first-time learner starts at the middle of the chosen band',
+      () async {
+    final env = _Env();
+    await env.start(startBand: CefrBand.b1);
+
+    final first = env.ai.generated.first;
+    expect(first.difficulty, 3.5);
+    expect(first.spec.band, CefrBand.b1);
+    expect(first.language, 'Spanish');
+    expect(first.nativeLanguage, 'Korean');
+    expect(first.topic, 'travel');
+    expect(first.focus, isNull);
+
+    expect(env.state.phase, ListeningPhase.answering);
+    expect(env.state.item?.itemId, 'item-1');
+    expect(env.state.displayBand, 3);
+  });
+
+  test('the item plays once by itself and the next one is prepared', () async {
+    final env = _Env();
+    await env.start();
+
+    expect(env.player.played, [('https://audio.test/item-1.wav', 1.0)]);
+    expect(env.state.plays, 1);
+    expect(env.state.isPlaying, isFalse);
+    // Item 2 is generated while the learner works on item 1.
+    expect(env.ai.generated, hasLength(2));
+  });
+
+  test('an answer is evaluated, scored, and moves the level', () async {
+    final env = _Env();
+    await env.start();
+
+    await env.notifier.submit('  내일 빵을 사요  ');
+    expect(env.ai.evaluated.single, ('item-1', '내일 빵을 사요'));
+
+    final state = env.state;
+    expect(state.phase, ListeningPhase.result);
+    // (2 × 1 + 1 × 0.5 + 1 × 0) / 4
+    expect(state.score, closeTo(0.625, 1e-9));
+    expect(state.unitResults.map((r) => r.verdict), [
+      UnitVerdict.full,
+      UnitVerdict.partial,
+      UnitVerdict.missed,
+    ]);
+    // Below the expected 75 % on an item at the learner's level.
+    expect(state.ability, lessThan(3.5));
+    expect(state.lastUpdate?.before, 3.5);
+    expect(state.transcriptionAccuracy, isNull);
+
+    await pumpEventQueue();
+    final saved = env.repository.recorded.single;
+    expect(saved.itemId, 'item-1');
+    expect(saved.language, 'Spanish');
+    expect(saved.userAnswer, '내일 빵을 사요');
+    expect(saved.answerLanguage, AnswerLanguage.native);
+    expect(saved.skipped, isFalse);
+    expect(saved.plays, 1);
+    expect(saved.score, closeTo(0.625, 1e-9));
+    expect(saved.errorTypes, [ListeningErrorType.properNoun]);
+    expect(saved.misheard.single.heard, 'panadero');
+    expect(saved.abilityBefore, 3.5);
+    expect(saved.abilityAfter, state.ability);
+    expect(saved.itemDifficulty, 3.5);
+    expect(saved.displayBand, 3);
+  });
+
+  test('an answer in the target language also gets a dictation match',
+      () async {
+    final env = _Env();
+    env.ai.evaluation = env.ai.evaluation.copyWith(
+      answerLanguage: AnswerLanguage.target,
+    );
+    await env.start();
+    await env.notifier.submit('manana voy a comprar pan en la panaderia');
+    expect(env.state.transcriptionAccuracy, 1.0);
+  });
+
+  test('"I don\'t know" scores 0 without an evaluation call', () async {
+    final env = _Env();
+    await env.start();
+
+    env.notifier.skip();
+    await pumpEventQueue();
+
+    expect(env.ai.evaluated, isEmpty);
+    expect(env.state.phase, ListeningPhase.result);
+    expect(env.state.score, 0.0);
+    expect(env.state.skipped, isTrue);
+    expect(env.state.ability, lessThan(3.5));
+    final saved = env.repository.recorded.single;
+    expect(saved.skipped, isTrue);
+    expect(saved.userAnswer, '');
+    expect(saved.answerLanguage, isNull);
+    expect(saved.unitResults.every((r) => r.verdict == UnitVerdict.missed),
+        isTrue);
+  });
+
+  test('replays and slow playback before answering count as help', () async {
+    final env = _Env();
+    await env.start();
+
+    await env.notifier.play();
+    await env.notifier.play(slow: true);
+    expect(env.player.played.last.$2, kListeningSlowRate);
+    expect(env.state.plays, 3);
+    expect(env.state.slowUsed, isTrue);
+
+    env.notifier.skip();
+    await pumpEventQueue();
+    final saved = env.repository.recorded.single;
+    expect(saved.plays, 3);
+    expect(saved.slowUsed, isTrue);
+    // B1: two free plays → one extra (−0.15) and slow (−0.30).
+    expect(saved.effectiveDifficulty, closeTo(3.05, 1e-9));
+
+    // Listening again on the result screen is not help.
+    await env.notifier.play();
+    expect(env.state.plays, 3);
+  });
+
+  test('a play that fails is not counted and is reported', () async {
+    final env = _Env();
+    env.player.playError = Exception('no audio device');
+    await env.start();
+
+    expect(env.state.audioFailed, isTrue);
+    expect(env.state.plays, 0);
+    await env.notifier.play();
+    expect(env.state.audioFailed, isFalse);
+    expect(env.state.plays, 1);
+  });
+
+  test('the next item is the prepared one', () async {
+    final env = _Env();
+    await env.start();
+    await env.notifier.submit('answer');
+    await env.notifier.next();
+    await pumpEventQueue();
+
+    expect(env.state.phase, ListeningPhase.answering);
+    expect(env.state.index, 1);
+    expect(env.state.item?.itemId, 'item-2');
+    expect(env.state.answer, isEmpty);
+    expect(env.state.plays, 1);
+    // Item 3 is prepared now; nothing was generated twice.
+    expect(env.ai.generated, hasLength(3));
+  });
+
+  test('a returning learner continues from the stored level', () async {
+    final env = _Env(
+      profile: ListeningProfile(
+        language: 'Spanish',
+        ability: 4.2,
+        displayBand: 4,
+        attemptCount: 2,
+        lastAttemptAt: DateTime.utc(2026, 11, 29),
+      ),
+      recentErrors: const [
+        ListeningErrorType.number,
+        ListeningErrorType.number,
+        ListeningErrorType.tense,
+      ],
+    );
+    await env.start(startBand: CefrBand.a1);
+
+    final first = env.ai.generated.first;
+    expect(first.difficulty, 4.2);
+    expect(first.spec.band, CefrBand.b2);
+    expect(first.spec.sentenceCount, 2);
+    // Answers so far: 2 → this item is number 2 of the turn: practise the
+    // weakest spot.
+    expect(first.focus, ListeningErrorType.number);
+    expect(env.ai.generated[1].focus, isNull);
+    expect(env.state.displayBand, 4);
+  });
+
+  test('the session ends with a summary once the last answer is saved',
+      () async {
+    final env = _Env();
+    await env.start(length: 2);
+
+    await env.notifier.submit('first');
+    await env.notifier.next();
+    await pumpEventQueue();
+    env.notifier.skip();
+    expect(env.state.isLast, isTrue);
+    await env.notifier.next();
+    await pumpEventQueue();
+
+    final state = env.state;
+    expect(state.phase, ListeningPhase.complete);
+    expect(state.scores, [closeTo(0.625, 1e-9), 0.0]);
+    expect(state.averageScore, closeTo(0.3125, 1e-9));
+    expect(state.topSessionErrors, [ListeningErrorType.properNoun]);
+    expect(state.unsavedCount, 0);
+    expect(env.repository.recorded, hasLength(2));
+    // A two-item session prepares only the second item.
+    expect(env.ai.generated, hasLength(2));
+  });
+
+  test('unsaved answers do not stop the session and are counted', () async {
+    final env = _Env();
+    env.repository.recordError = Exception('offline');
+    await env.start(length: 1);
+
+    await env.notifier.submit('answer');
+    expect(env.state.phase, ListeningPhase.result);
+    await env.notifier.next();
+    await pumpEventQueue();
+
+    expect(env.state.phase, ListeningPhase.complete);
+    expect(env.state.unsavedCount, 1);
+  });
+
+  test('a failed generation can be retried', () async {
+    final env = _Env();
+    env.ai.generateErrors.add(Exception('AI service error'));
+    await env.start();
+
+    expect(env.state.phase, ListeningPhase.error);
+    await env.notifier.retry();
+    await pumpEventQueue();
+    expect(env.state.phase, ListeningPhase.answering);
+    expect(env.state.item, isNotNull);
+  });
+
+  test('a failed prefetch is generated again when it is needed', () async {
+    final env = _Env();
+    // Call 2 is the prefetch of the second item.
+    env.ai.failGenerateCall[2] = Exception('prefetch failed');
+    await env.start();
+    expect(env.state.phase, ListeningPhase.answering);
+
+    await env.notifier.submit('answer');
+    await env.notifier.next();
+    await pumpEventQueue();
+
+    expect(env.state.phase, ListeningPhase.answering);
+    expect(env.state.index, 1);
+    // Generated again (call 3) instead of failing the session.
+    expect(env.state.item?.itemId, 'item-3');
+  });
+
+  test('a failed evaluation keeps the answer and can be retried', () async {
+    final env = _Env();
+    await env.start();
+    env.ai.evaluateErrors.add(Exception('timeout'));
+
+    await env.notifier.submit('mi respuesta');
+    expect(env.state.phase, ListeningPhase.error);
+    expect(env.repository.recorded, isEmpty);
+
+    await env.notifier.retry();
+    await pumpEventQueue();
+    expect(env.state.phase, ListeningPhase.result);
+    expect(env.ai.evaluated.map((e) => e.$2), ['mi respuesta', 'mi respuesta']);
+    expect(env.repository.recorded, hasLength(1));
+  });
+
+  test('an empty answer is ignored', () async {
+    final env = _Env();
+    await env.start();
+    await env.notifier.submit('   ');
+    expect(env.state.phase, ListeningPhase.answering);
+    expect(env.ai.evaluated, isEmpty);
+  });
+}

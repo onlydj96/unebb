@@ -624,4 +624,259 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get errorPracticeUnavailable => '연습 문장을 만들지 못했어요. 다시 시도하거나 넘어가 주세요.';
+
+  @override
+  String get navListening => '듣기';
+
+  @override
+  String get listeningTitle => '듣기 연습';
+
+  @override
+  String get listeningIntro =>
+      '내 수준에 맞는 짧은 문장을 듣고, 이해한 내용을 모국어나 배우는 언어로 적어 보세요.';
+
+  @override
+  String get listeningYourLevel => '내 레벨';
+
+  @override
+  String get listeningLevelAdapts => '연습할수록 자동으로 조절돼요';
+
+  @override
+  String listeningAnswered(int count) {
+    return '$count문장 풀었어요';
+  }
+
+  @override
+  String get listeningStartLevel => '어느 레벨부터 시작할까요?';
+
+  @override
+  String get listeningStartLevelHint => '정확하지 않아도 괜찮아요. 몇 문장 지나면 실력에 맞게 조절돼요.';
+
+  @override
+  String get cefrA1 => '입문';
+
+  @override
+  String get cefrA2 => '초급';
+
+  @override
+  String get cefrB1 => '중급';
+
+  @override
+  String get cefrB2 => '중상급';
+
+  @override
+  String get cefrC1 => '고급';
+
+  @override
+  String get cefrC2 => '최상급';
+
+  @override
+  String get listeningTopic => '주제';
+
+  @override
+  String get topicDailyLife => '일상';
+
+  @override
+  String get topicTravel => '여행';
+
+  @override
+  String get topicFood => '음식';
+
+  @override
+  String get topicWork => '일·학교';
+
+  @override
+  String get topicShopping => '쇼핑';
+
+  @override
+  String get topicHealth => '건강';
+
+  @override
+  String get topicHobbies => '취미';
+
+  @override
+  String get topicNews => '뉴스';
+
+  @override
+  String get listeningCustomTopic => '직접 주제 입력';
+
+  @override
+  String get listeningLength => '한 번에 풀 문장 수';
+
+  @override
+  String listeningSentences(int count) {
+    return '$count문장';
+  }
+
+  @override
+  String get listeningStart => '듣기 시작';
+
+  @override
+  String get listeningPreparing => '문장을 준비하고 있어요…';
+
+  @override
+  String get listeningPreparingHint => '문장을 만들고 녹음하는 데 몇 초 걸려요.';
+
+  @override
+  String get listeningFinishing => '결과를 저장하고 있어요…';
+
+  @override
+  String get listeningListen => '듣기';
+
+  @override
+  String get listeningListenAgain => '다시 듣기';
+
+  @override
+  String get listeningSlower => '느리게';
+
+  @override
+  String get listeningStop => '멈춤';
+
+  @override
+  String listeningPlayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count번 들었어요',
+      zero: '아직 안 들었어요',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listeningHelpNote => '추가로 다시 듣거나 느리게 들으면 쉬운 문제로 계산돼요.';
+
+  @override
+  String get listeningAudioFailed => '음성을 재생하지 못했어요. 눌러서 다시 시도해 보세요.';
+
+  @override
+  String get listeningWhatDidYouHear => '무엇을 들었나요?';
+
+  @override
+  String listeningAnswerHint(String language) {
+    return '모국어나 $language로 뜻을 적어 보세요';
+  }
+
+  @override
+  String get listeningCheck => '확인';
+
+  @override
+  String get listeningDontKnow => '모르겠어요';
+
+  @override
+  String get listeningChecking => '이해한 내용을 확인하고 있어요…';
+
+  @override
+  String get listeningVerdictHigh => '잘 알아들었어요';
+
+  @override
+  String get listeningVerdictMid => '일부 알아들었어요';
+
+  @override
+  String get listeningVerdictLow => '대부분 놓쳤어요';
+
+  @override
+  String get listeningWhatWasSaid => '원문';
+
+  @override
+  String get listeningMeaning => '뜻';
+
+  @override
+  String get listeningYourAnswer => '내 답';
+
+  @override
+  String get listeningSkipped => '건너뜀';
+
+  @override
+  String get listeningPieces => '의미 단위';
+
+  @override
+  String get listeningCaught => '들음';
+
+  @override
+  String get listeningPartly => '일부';
+
+  @override
+  String get listeningMissed => '놓침';
+
+  @override
+  String get listeningHeardDifferently => '다르게 들은 부분';
+
+  @override
+  String listeningDictationMatch(int percent) {
+    return '받아쓰기 일치율 $percent%';
+  }
+
+  @override
+  String listeningLevelUp(String band) {
+    return '레벨 업! 이제 $band예요';
+  }
+
+  @override
+  String listeningLevelDown(String band) {
+    return '당분간 $band로 조절했어요';
+  }
+
+  @override
+  String get listeningNext => '다음 문장';
+
+  @override
+  String get listeningSeeResults => '결과 보기';
+
+  @override
+  String get listeningAverage => '평균 이해도';
+
+  @override
+  String listeningLevelChange(String from, String to) {
+    return '레벨 $from → $to';
+  }
+
+  @override
+  String listeningLevelSame(String band) {
+    return '레벨 $band';
+  }
+
+  @override
+  String get listeningWatchOut => '주의할 부분';
+
+  @override
+  String listeningUnsaved(int count) {
+    return '결과 $count개를 저장하지 못했어요.';
+  }
+
+  @override
+  String get listeningAgain => '한 번 더';
+
+  @override
+  String get listeningErrorNegation => '부정 표현';
+
+  @override
+  String get listeningErrorTense => '시제';
+
+  @override
+  String get listeningErrorNumber => '숫자·시간';
+
+  @override
+  String get listeningErrorProperNoun => '이름·장소';
+
+  @override
+  String get listeningErrorFunctionWord => '조사·전치사 같은 작은 말';
+
+  @override
+  String get listeningErrorConnectedSpeech => '연음·축약';
+
+  @override
+  String get listeningErrorUnknownWord => '모르는 단어';
+
+  @override
+  String get listeningErrorSimilarSound => '비슷한 소리';
+
+  @override
+  String get listeningErrorSubjectObject => '누가 누구에게';
+
+  @override
+  String get listeningErrorMissedClause => '빠뜨린 부분';
+
+  @override
+  String get listeningErrorIntent => '말의 의도';
 }

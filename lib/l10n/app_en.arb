@@ -325,5 +325,155 @@
   "writeASentence": "Write a sentence",
   "writingPractice": "Writing practice",
   "practiceNotGraded": "Practice only. It doesn't change this word's review result.",
-  "errorPracticeUnavailable": "Couldn't prepare a practice sentence. Try again or move on."
+  "errorPracticeUnavailable": "Couldn't prepare a practice sentence. Try again or move on.",
+
+  "navListening": "Listening",
+  "listeningTitle": "Listening practice",
+  "listeningIntro": "Hear a short sentence at your level and write what you understood — in your own language or the one you're learning.",
+  "listeningYourLevel": "Your level",
+  "listeningLevelAdapts": "Adapts automatically as you practise",
+  "listeningAnswered": "{count, plural, =1{1 sentence answered} other{{count} sentences answered}}",
+  "@listeningAnswered": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningStartLevel": "Where should we start?",
+  "listeningStartLevelHint": "No need to be exact — the level adjusts after a few sentences.",
+  "cefrA1": "Beginner",
+  "cefrA2": "Elementary",
+  "cefrB1": "Intermediate",
+  "cefrB2": "Upper intermediate",
+  "cefrC1": "Advanced",
+  "cefrC2": "Proficient",
+  "listeningTopic": "Topic",
+  "topicDailyLife": "Daily life",
+  "topicTravel": "Travel",
+  "topicFood": "Food",
+  "topicWork": "Work & school",
+  "topicShopping": "Shopping",
+  "topicHealth": "Health",
+  "topicHobbies": "Hobbies",
+  "topicNews": "News",
+  "listeningCustomTopic": "Or type your own topic",
+  "listeningLength": "Sentences per session",
+  "listeningSentences": "{count} sentences",
+  "@listeningSentences": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningStart": "Start listening",
+  "listeningPreparing": "Preparing a sentence for you…",
+  "listeningPreparingHint": "Writing and recording it takes a few seconds.",
+  "listeningFinishing": "Saving your results…",
+  "listeningListen": "Listen",
+  "listeningListenAgain": "Listen again",
+  "listeningSlower": "Slower",
+  "listeningStop": "Stop",
+  "listeningPlayCount": "{count, plural, =0{Not played yet} =1{Played once} other{Played {count} times}}",
+  "@listeningPlayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningHelpNote": "Extra replays and slow playback count the sentence as easier.",
+  "listeningAudioFailed": "The audio couldn't be played. Tap to try again.",
+  "listeningWhatDidYouHear": "What did you hear?",
+  "listeningAnswerHint": "Write the meaning in your language or in {language}",
+  "@listeningAnswerHint": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningCheck": "Check",
+  "listeningDontKnow": "I don't know",
+  "listeningChecking": "Checking what you understood…",
+  "listeningVerdictHigh": "You caught it",
+  "listeningVerdictMid": "You caught part of it",
+  "listeningVerdictLow": "Most of it got away",
+  "listeningWhatWasSaid": "What was said",
+  "listeningMeaning": "Meaning",
+  "listeningYourAnswer": "Your answer",
+  "listeningSkipped": "Skipped",
+  "listeningPieces": "Pieces of meaning",
+  "listeningCaught": "Caught",
+  "listeningPartly": "Partly",
+  "listeningMissed": "Missed",
+  "listeningHeardDifferently": "Heard differently",
+  "listeningDictationMatch": "Dictation match {percent}%",
+  "@listeningDictationMatch": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningLevelUp": "Level up! You're now at {band}",
+  "@listeningLevelUp": {
+    "placeholders": {
+      "band": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningLevelDown": "Adjusted to {band} for now",
+  "@listeningLevelDown": {
+    "placeholders": {
+      "band": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningNext": "Next sentence",
+  "listeningSeeResults": "See results",
+  "listeningAverage": "Average understanding",
+  "listeningLevelChange": "Level {from} → {to}",
+  "@listeningLevelChange": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningLevelSame": "Level {band}",
+  "@listeningLevelSame": {
+    "placeholders": {
+      "band": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningWatchOut": "Watch out for",
+  "listeningUnsaved": "{count, plural, =1{1 result couldn't be saved.} other{{count} results couldn't be saved.}}",
+  "@listeningUnsaved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningAgain": "Practice again",
+  "listeningErrorNegation": "Negation",
+  "listeningErrorTense": "Tense",
+  "listeningErrorNumber": "Numbers & times",
+  "listeningErrorProperNoun": "Names & places",
+  "listeningErrorFunctionWord": "Small words",
+  "listeningErrorConnectedSpeech": "Linked sounds",
+  "listeningErrorUnknownWord": "Unknown words",
+  "listeningErrorSimilarSound": "Similar sounds",
+  "listeningErrorSubjectObject": "Who did what",
+  "listeningErrorMissedClause": "A missed part",
+  "listeningErrorIntent": "The intent"
 }

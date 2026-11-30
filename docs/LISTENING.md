@@ -1,0 +1,405 @@
+# Listening Practice
+
+The second learning feature. The learner picks a language and a topic; the
+app plays one or two spoken sentences at the learner's level; the learner
+writes what they understood — in their native language or in the target
+language — and gets partial credit for each piece of meaning they caught.
+The level adapts after every answer.
+
+The split of responsibilities follows docs/AI_EVALUATION.md:
+
+| Decision | Owner |
+|---|---|
+| How hard the next sentence is (difficulty, length, pace) | **App** — `ListeningLevelService`, deterministic, unit-tested |
+| Writing a sentence that meets that spec | LLM (`generate-listening-item`) |
+| Speaking it | Gemini TTS (`generate-listening-item`) |
+| Which pieces of meaning the answer caught | LLM (`evaluate-listening`) — classification only |
+| Score, ability update, level shown | **App** — `ListeningScoring`, `ListeningLevelService` |
+
+---
+
+## Flow
+
+```text
+Listening tab: language · topic · session length (· start level, first time)
+  ↓
+ListeningLevelService.specFor(ability)            → ListeningSpec (app)
+  ↓
+generate-listening-item (Edge Function)
+  1. OpenAI (gpt-5.6-luna, strict JSON): text, translation, meaning units
+  2. length check (deterministic), one retry when off
+  3. Gemini 3.8 Flash TTS → WAV
+  4. Storage upload + listening_items row
+  → item + signed audio URL
+  ↓
+play (replay, 0.75× slow play) → learner types an answer (or "I don't know")
+  ↓
+evaluate-listening (Edge Function): per-unit verdict, error types, feedback
+  ↓
+ListeningScoring.score → ListeningLevelService.update → record_listening_attempt (RPC)
+  ↓
+result: original text, translation, caught/missed units → next item (prefetched)
+```
+
+The next item is generated while the learner works on the current one, from
+the ability before the current answer (a one-item lag; ability moves in small
+steps, so the lag is not noticeable). Generating an item takes ~10 s (LLM
+~3–6 s + TTS ~5 s), so only the first item of a session is waited for.
+
+---
+
+## Level model (`lib/domain/services/listening_level_service.dart`)
+
+### Scale
+
+Ability θ and item difficulty d share one continuous scale, **1.0–6.99**:
+
+| Band | A1 | A2 | B1 | B2 | C1 | C2 |
+|---|---|---|---|---|---|---|
+| Range | 1.0–1.99 | 2.0–2.99 | 3.0–3.99 | 4.0–4.99 | 5.0–5.99 | 6.0–6.99 |
+
+θ is the difficulty the learner understands at about **75 %**: the next item
+is generated at d = θ ("desirable difficulty" — hard enough to learn from,
+easy enough to keep going).
+
+A first-time learner picks a start band; θ starts at its middle
+(B1 → 3.5). There is no profile row until the first answer is recorded.
+
+### Update (Elo-style, partial credit)
+
+```text
+expected  E  = 1 / (1 + exp(−(1.7·(θ − d_eff) + ln 3)))     (E = 0.75 when θ = d_eff)
+update    θ' = clamp(θ + K·(s − E), 1.0, 6.99)               s = score 0–1
+K         K  = 0.15 + 0.35·exp(−n / 10)                      n = answers so far
+               (0.50 for a new learner → ~0.28 after 10 → ~0.17 after 30)
+               at least 0.30 after 30+ days without practice
+```
+
+A learner who picked the wrong start band is corrected within ~5–10 answers.
+The constants are starting values, to be tuned with real attempts.
+
+### Effective difficulty (help used)
+
+Replays and slow playback make an item easier, so the update uses
+
+```text
+d_eff = max(1.0, d − min(0.45, 0.15·extraPlays) − (slowUsed ? 0.30 : 0))
+extraPlays = max(0, plays − freePlays(band))
+freePlays: A1–A2 3 · B1–B2 2 · C1–C2 1        (plays include the automatic first play)
+```
+
+The score itself is never reduced: it measures understanding.
+
+### Level shown (hysteresis)
+
+`display_band` changes only when θ is 0.15 past a band boundary, so the shown
+level does not flicker between two bands:
+
+```text
+up   = band(θ − 0.15);  if up > shown → shown = up        ("level up")
+down = band(θ + 0.15);  if down < shown → shown = down
+```
+
+### Spec for a difficulty (`specFor(d, language)`)
+
+| Band | Sentences | Length (words) at the band start → next band start | Pace |
+|---|---|---|---|
+| A1 | 1 | 4–7 → 6–10 | slow (d < 2.5) |
+| A2 | 1 | 6–10 → 9–14 | slow / moderate (d ≥ 2.5) |
+| B1 | 1 | 9–14 → 14–20 | moderate (d < 3.5) / natural |
+| B2 | 2 | 14–20 → 18–26 | natural |
+| C1 | 2 | 18–26 → 22–30 | natural |
+| C2 | 2 | 22–30 | fast |
+
+Lengths interpolate linearly by the fraction of d within its band (rounded),
+so difficulty rises smoothly. Japanese and Chinese count characters instead
+of words (×2.0 and ×1.5 of the word counts; punctuation and spaces excluded).
+
+Pace thresholds: slow d < 2.5 · moderate d < 3.5 · natural d < 6.0 · fast
+(C2 only — fast speech measured at ~1.35× natural, see "TTS").
+
+### Weak spots
+
+The error types of the last 30 answers in the language are counted; the two
+most frequent *focusable* types seen at least twice are the learner's weak
+spots. Every third item (item sequence number n with n mod 3 = 2, counted over
+all answers in the language) asks the generator to include one of them, in
+turn. Focusable: `negation`, `tense`, `number`, `proper_noun`,
+`subject_object`, `missed_clause`, `intent`, `connected_speech`.
+
+---
+
+## Scoring (`lib/domain/services/listening_scoring.dart`)
+
+Each item carries 2–5 **meaning units** — the pieces of meaning a listener has
+to catch (who, what, when, why, negation…). Each is `core` (weight 2) or
+`detail` (weight 1). The evaluator only classifies each unit:
+
+| Verdict | Value |
+|---|---|
+| full | 1.0 |
+| partial | 0.5 |
+| missed | 0.0 |
+
+`score = Σ weight·value / Σ weight`. "I don't know" scores 0 with every unit
+missed and makes no LLM call.
+
+When the answer is in the target language, `transcriptionAccuracy` (1 − word
+error rate; character error rate for Japanese/Chinese; case, punctuation and
+Latin accents ignored) is shown as an extra figure. It never affects the
+score: a correct paraphrase is a correct answer.
+
+### Error types (fixed list — aggregated, so never free text)
+
+`negation` · `tense` · `number` (numbers, times, dates, prices) ·
+`proper_noun` · `function_word` (particles, prepositions, articles) ·
+`connected_speech` (linking, contractions, reductions) · `unknown_word` ·
+`similar_sound` · `subject_object` (who did what to whom) ·
+`missed_clause` (a whole part missing) · `intent` (question / request /
+suggestion misread)
+
+---
+
+## TTS (Gemini 3.8 Flash TTS)
+
+- Interactions API: `POST https://generativelanguage.googleapis.com/v1beta/interactions`,
+  header `x-goog-api-key`, model `gemini-3.8-flash-tts`.
+- The text is read **verbatim**; delivery instructions go in
+  `annotations: [{type: "speech_metadata", style}]`, never in the text (3.8
+  would read them aloud).
+- Pace → style (`styleForPace(pace, language)`), measured live 2026-11-30
+  (paid key, one sentence per language, the shipped code path):
+
+  | Pace | Style | Japanese | Spanish | English* |
+  |---|---|---|---|---|
+  | slow | "speaking slowly and clearly" | 3.4 chars/s | 96 wpm | 99 wpm |
+  | moderate | "calm and unhurried" | 4.0 chars/s | 114 wpm | 120 wpm |
+  | natural | (none) | 5.2 chars/s | 171 wpm | 189 wpm |
+  | fast | "lively, quick conversational pace" | 7.2 chars/s | 223 wpm | 255 wpm |
+
+  \* Gemini's General American voices speak a step faster than the others
+  (213–290 wpm with no style), so English uses the next slower style for
+  every pace: slow "speaking very slowly and clearly, with short pauses
+  between phrases", moderate "speaking slowly and clearly", natural "calm and
+  unhurried", fast no style. Other languages are not measured and use the
+  table as is.
+  Wordings tried and dropped: anything with "clearly" or "slower than
+  normal" for moderate (as slow as slow), "steady, moderate pace" (no
+  effect), "brisk, natural native pace" for fast (English 350 wpm). Durations
+  vary ±10 % from run to run.
+- Verbatim: 12 generated sentences (all paces, three languages),
+  transcribed back by `gemini-3.8-flash`, matched their text word for word —
+  the style is never spoken. (One transcription came back cut short; the
+  audio was whole and two repeats were complete.)
+- Voices: standard-accent voices from the Extended Voice Library
+  ("Conversational / Edu" where available), two women and two men per
+  language: Tokyo Japanese, Castilian Spanish, General American English
+  (the calmest measured: erinome, sadaltager, despina, schedar), Paris
+  French, German, Italian, Brazilian Portuguese, Seoul Korean; Russian and
+  Mandarin have two voices each. The voice is picked per item
+  (deterministic from the item id) so the learner hears several speakers.
+  Spanish is Castilian: the library has no Latin American voices.
+- Output: WAV (RIFF, 24 kHz, mono, 16-bit) by default — stored as is.
+- Cost: ~24 audio tokens per second of speech; a 4 s sentence ≈ 100 tokens
+  (≈ $0.001 at $9 / 1M audio tokens, $18 from 2027-01-01). Slow speech costs
+  more (longer audio). Calls take ~5 s.
+- Secret: `GEMINI_API_KEY` (Edge Function secret only — never in the app).
+- **Quota:** the Free Tier allows 10 `gemini-3.8-flash-tts` requests per
+  day (one per item); billing is enabled on the app's key. A per-minute limit
+  remains: 3 parallel calls (~40/min) got 429s, sequential calls a few seconds
+  apart did not. The app makes at most 2 at once (current item + prefetch),
+  then one per answer — fine for one learner, to revisit before more users.
+  A Gemini 429 comes back as 502 "TTS rate limit exceeded".
+- Provider code sits behind `supabase/functions/_shared/tts.ts`, so another
+  provider can be added per language later.
+
+---
+
+## API contract
+
+Both functions: `POST`, signed-in user required (`requireUser`), errors as
+plain text with status 400 (invalid input), 401, 404 (item not found),
+500 (server configuration), 502 / 504 (AI failure / timeout).
+
+### `generate-listening-item`
+
+Request:
+
+```json
+{
+  "language": "Japanese",
+  "native_language": "Korean",
+  "topic": "travel",
+  "difficulty": 3.42,
+  "spec": {
+    "band": "B1",
+    "sentence_count": 1,
+    "length_unit": "characters",
+    "min_length": 20,
+    "max_length": 31,
+    "pace": "moderate"
+  },
+  "focus": "number"
+}
+```
+
+- `topic`: free text, trimmed and cut to 60 characters (preset topics are
+  sent as English phrases such as "travel"); treated as data in the prompt.
+- `difficulty`: 1.0–7.0, clamped to 6.99. `band`: A1–C2. `sentence_count`:
+  1–2. `length_unit`: `words` | `characters`. `pace`: `slow` | `moderate` |
+  `natural` | `fast`. `focus`: one of the 8 focusable error types or
+  `null`/absent (anything else is a 400).
+- The function avoids repeating the learner's last 10 sentences in the
+  language (read from `listening_items`).
+- Timing: ~10 s typically; worst case just under a minute (25 s first LLM
+  call, a 12 s retry only when the first reply was quick, 20 s TTS). The app
+  waits 75 s.
+
+Response (200):
+
+```json
+{
+  "item_id": "uuid",
+  "language": "Japanese",
+  "topic": "travel",
+  "difficulty": 3.42,
+  "text": "明日の朝、駅の前で友達と会う予定です。",
+  "display_text": "明日(あした)の朝(あさ)、駅(えき)の前(まえ)で友達(ともだち)と会(あ)う予定(よてい)です。",
+  "translation": "내일 아침 역 앞에서 친구를 만날 예정입니다.",
+  "units": [
+    { "id": "u1", "source": "明日の朝", "meaning": "내일 아침", "importance": "detail" },
+    { "id": "u2", "source": "駅の前で", "meaning": "역 앞에서", "importance": "detail" },
+    { "id": "u3", "source": "友達と会う予定です", "meaning": "친구를 만날 예정이다", "importance": "core" }
+  ],
+  "features": ["time_expression"],
+  "voice": "ja-jp-tutor-3",
+  "audio_url": "https://<project>.supabase.co/storage/v1/object/sign/listening-audio/...",
+  "audio_path": "<user_id>/<item_id>.wav",
+  "audio_duration_ms": 4080
+}
+```
+
+- `language`: normalized ("ja" → "Japanese"); the app uses the same name as
+  the profile key.
+- `text`: what is spoken (kana readings and angle-bracket tags are stripped
+  from Japanese text). `display_text`: shown after answering — Japanese
+  carries hiragana readings after each kanji word (`kanjiReadingRule`); other
+  languages repeat `text`.
+- `units`: 2–5, always renumbered `u1…uN`, at least one `core`; `source` is
+  a fragment of `text`, `meaning` is in the native language.
+- `features` ⊆ `number`, `negation`, `proper_noun`, `question`,
+  `time_expression`, `idiom`, `contraction`.
+- `audio_url` is a signed URL valid for 6 hours.
+
+### `evaluate-listening`
+
+Request: `{ "item_id": "uuid", "user_answer": "역 앞에서 친구를 만나요" }`
+(answer trimmed; empty is a 400, longer than 500 characters is cut). The reference (text, translation, units,
+languages) is read from the caller's own `listening_items` row — the client
+cannot alter it.
+
+Response (200):
+
+```json
+{
+  "answer_language": "native",
+  "units": [
+    { "id": "u1", "verdict": "missed", "note": "'明日の朝'(내일 아침)를 놓쳤어요." },
+    { "id": "u2", "verdict": "full", "note": "" },
+    { "id": "u3", "verdict": "partial", "note": "'予定です'는 '~할 예정이다'예요." }
+  ],
+  "error_types": ["tense"],
+  "misheard": [{ "expected": "予定", "heard": "よて" }],
+  "feedback": "장소는 잘 들었어요. 시간 표현 '明日の朝'와 '予定'에 주의해 보세요."
+}
+```
+
+- `answer_language`: `native` | `target` | `mixed` | `other`.
+- `units`: exactly the item's units, in the item's order (the function adds
+  any unit the model left out as `missed` and drops unknown ids).
+- `error_types`: 0–3 values from the fixed list. `misheard`: 0–3 pairs.
+- `feedback` and `note`: native language, short; Japanese quoted in them
+  carries readings.
+
+### `record_listening_attempt` (Postgres function, SECURITY INVOKER)
+
+Called by the app after scoring. Inserts the `listening_attempts` row and
+upserts the `listening_profiles` row (ability, shown band, answer count +1,
+last answer time — never moved backwards) in one transaction.
+
+It is lenient so a rounding slip never loses an answer: ability and
+difficulties are clamped to 1.0–6.99, the band to 1–6, score and
+transcription accuracy to 0–1, plays to ≥ 0; unknown error types are dropped
+and an unknown answer language becomes NULL. It raises an error without a
+signed-in user, without a language, or when score, item difficulty,
+ability after or band is NULL. A skipped answer is sent with
+`p_user_answer = ''`, `p_answer_language = NULL`, every unit `missed`.
+
+```text
+record_listening_attempt(
+  p_item_id uuid, p_language text, p_user_answer text, p_answer_language text,
+  p_skipped boolean, p_plays integer, p_slow_used boolean,
+  p_unit_results jsonb, p_score double precision,
+  p_transcription_accuracy double precision, p_error_types text[],
+  p_misheard jsonb, p_feedback text,
+  p_item_difficulty double precision, p_effective_difficulty double precision,
+  p_ability_before double precision, p_ability_after double precision,
+  p_display_band integer, p_answered_at timestamptz
+) returns void
+```
+
+---
+
+## Data (migration `20261130000001_create_listening.sql`)
+
+`listening_profiles` — **current state**, one row per user and language
+(`unique (user_id, language)`): `ability` (1.0–6.99), `display_band` (1–6),
+`attempt_count`, `last_attempt_at`, timestamps. The app writes it only
+through `record_listening_attempt`; because that function runs with the
+caller's rights (SECURITY INVOKER), RLS lets users read, insert and update
+their own row — the same trust model as `memory_states`.
+
+`listening_items` — every generated item: `language`, `native_language`,
+`topic`, `difficulty`, `spec` jsonb, `focus`, `text`, `display_text`,
+`translation`, `units` jsonb, `features` text[], `voice`, `audio_path`,
+`audio_duration_ms`, `created_at`. Inserted by `generate-listening-item`
+(service role, scoped to the caller). RLS: read own.
+
+`listening_attempts` — **history**, append-only: `item_id`, `language`,
+`user_answer`, `answer_language`, `skipped`, `plays`, `slow_used`,
+`unit_results` jsonb (`[{id, verdict, note}]`), `score` (0–1),
+`transcription_accuracy` (nullable), `error_types` text[], `misheard` jsonb,
+`feedback`, `item_difficulty`, `effective_difficulty`, `ability_before`,
+`ability_after`, `answered_at`. RLS: read own, insert own (the item must be
+the caller's); no update or delete.
+
+Storage bucket `listening-audio` (private): `<user_id>/<item_id>.wav`,
+uploaded by the function; RLS lets users read their own folder.
+
+Listening results never touch `memory_states`: listening ability and word
+memory are different skills, and mixing them would corrupt SM-2 scheduling.
+
+---
+
+## App
+
+- Bottom tab **Listening** (`/listening`): language (default: profile's
+  learning language), current level ("B1 · adapts automatically") or start
+  band picker on first use, topic chips (presets + custom), session length
+  5 / 10.
+- Session (`/listening/session`): loading → play / replay / slow play
+  (0.75×) → answer (text) or "I don't know" → result (score ring, original
+  with readings, translation, units ✓ / △ / ✗ with notes, misheard pairs,
+  feedback, level change) → next → session summary (average score, level
+  before → after, most frequent error types this session).
+- Audio: `audioplayers`, from the signed URL (works on every platform the app
+  builds for); slow play uses the player's playback rate.
+- A failed save of an attempt does not stop the session; the summary tells the
+  learner how many results were not saved.
+
+## Follow-ups (not in this version)
+
+- Voice answers (STT), adding unknown words from a sentence to a deck.
+- Compressed audio (WAV is ~48 KB per second) and an audio retention policy.
+- A shared item bank across learners (cuts TTS and LLM cost per learner).
+- Manual level reset; listening statistics screen.

@@ -652,4 +652,276 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorPracticeUnavailable =>
       'Couldn\'t prepare a practice sentence. Try again or move on.';
+
+  @override
+  String get navListening => 'Listening';
+
+  @override
+  String get listeningTitle => 'Listening practice';
+
+  @override
+  String get listeningIntro =>
+      'Hear a short sentence at your level and write what you understood — in your own language or the one you\'re learning.';
+
+  @override
+  String get listeningYourLevel => 'Your level';
+
+  @override
+  String get listeningLevelAdapts => 'Adapts automatically as you practise';
+
+  @override
+  String listeningAnswered(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sentences answered',
+      one: '1 sentence answered',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listeningStartLevel => 'Where should we start?';
+
+  @override
+  String get listeningStartLevelHint =>
+      'No need to be exact — the level adjusts after a few sentences.';
+
+  @override
+  String get cefrA1 => 'Beginner';
+
+  @override
+  String get cefrA2 => 'Elementary';
+
+  @override
+  String get cefrB1 => 'Intermediate';
+
+  @override
+  String get cefrB2 => 'Upper intermediate';
+
+  @override
+  String get cefrC1 => 'Advanced';
+
+  @override
+  String get cefrC2 => 'Proficient';
+
+  @override
+  String get listeningTopic => 'Topic';
+
+  @override
+  String get topicDailyLife => 'Daily life';
+
+  @override
+  String get topicTravel => 'Travel';
+
+  @override
+  String get topicFood => 'Food';
+
+  @override
+  String get topicWork => 'Work & school';
+
+  @override
+  String get topicShopping => 'Shopping';
+
+  @override
+  String get topicHealth => 'Health';
+
+  @override
+  String get topicHobbies => 'Hobbies';
+
+  @override
+  String get topicNews => 'News';
+
+  @override
+  String get listeningCustomTopic => 'Or type your own topic';
+
+  @override
+  String get listeningLength => 'Sentences per session';
+
+  @override
+  String listeningSentences(int count) {
+    return '$count sentences';
+  }
+
+  @override
+  String get listeningStart => 'Start listening';
+
+  @override
+  String get listeningPreparing => 'Preparing a sentence for you…';
+
+  @override
+  String get listeningPreparingHint =>
+      'Writing and recording it takes a few seconds.';
+
+  @override
+  String get listeningFinishing => 'Saving your results…';
+
+  @override
+  String get listeningListen => 'Listen';
+
+  @override
+  String get listeningListenAgain => 'Listen again';
+
+  @override
+  String get listeningSlower => 'Slower';
+
+  @override
+  String get listeningStop => 'Stop';
+
+  @override
+  String listeningPlayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Played $count times',
+      one: 'Played once',
+      zero: 'Not played yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listeningHelpNote =>
+      'Extra replays and slow playback count the sentence as easier.';
+
+  @override
+  String get listeningAudioFailed =>
+      'The audio couldn\'t be played. Tap to try again.';
+
+  @override
+  String get listeningWhatDidYouHear => 'What did you hear?';
+
+  @override
+  String listeningAnswerHint(String language) {
+    return 'Write the meaning in your language or in $language';
+  }
+
+  @override
+  String get listeningCheck => 'Check';
+
+  @override
+  String get listeningDontKnow => 'I don\'t know';
+
+  @override
+  String get listeningChecking => 'Checking what you understood…';
+
+  @override
+  String get listeningVerdictHigh => 'You caught it';
+
+  @override
+  String get listeningVerdictMid => 'You caught part of it';
+
+  @override
+  String get listeningVerdictLow => 'Most of it got away';
+
+  @override
+  String get listeningWhatWasSaid => 'What was said';
+
+  @override
+  String get listeningMeaning => 'Meaning';
+
+  @override
+  String get listeningYourAnswer => 'Your answer';
+
+  @override
+  String get listeningSkipped => 'Skipped';
+
+  @override
+  String get listeningPieces => 'Pieces of meaning';
+
+  @override
+  String get listeningCaught => 'Caught';
+
+  @override
+  String get listeningPartly => 'Partly';
+
+  @override
+  String get listeningMissed => 'Missed';
+
+  @override
+  String get listeningHeardDifferently => 'Heard differently';
+
+  @override
+  String listeningDictationMatch(int percent) {
+    return 'Dictation match $percent%';
+  }
+
+  @override
+  String listeningLevelUp(String band) {
+    return 'Level up! You\'re now at $band';
+  }
+
+  @override
+  String listeningLevelDown(String band) {
+    return 'Adjusted to $band for now';
+  }
+
+  @override
+  String get listeningNext => 'Next sentence';
+
+  @override
+  String get listeningSeeResults => 'See results';
+
+  @override
+  String get listeningAverage => 'Average understanding';
+
+  @override
+  String listeningLevelChange(String from, String to) {
+    return 'Level $from → $to';
+  }
+
+  @override
+  String listeningLevelSame(String band) {
+    return 'Level $band';
+  }
+
+  @override
+  String get listeningWatchOut => 'Watch out for';
+
+  @override
+  String listeningUnsaved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results couldn\'t be saved.',
+      one: '1 result couldn\'t be saved.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listeningAgain => 'Practice again';
+
+  @override
+  String get listeningErrorNegation => 'Negation';
+
+  @override
+  String get listeningErrorTense => 'Tense';
+
+  @override
+  String get listeningErrorNumber => 'Numbers & times';
+
+  @override
+  String get listeningErrorProperNoun => 'Names & places';
+
+  @override
+  String get listeningErrorFunctionWord => 'Small words';
+
+  @override
+  String get listeningErrorConnectedSpeech => 'Linked sounds';
+
+  @override
+  String get listeningErrorUnknownWord => 'Unknown words';
+
+  @override
+  String get listeningErrorSimilarSound => 'Similar sounds';
+
+  @override
+  String get listeningErrorSubjectObject => 'Who did what';
+
+  @override
+  String get listeningErrorMissedClause => 'A missed part';
+
+  @override
+  String get listeningErrorIntent => 'The intent';
 }

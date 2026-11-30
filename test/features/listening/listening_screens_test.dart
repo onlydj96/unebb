@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:unebb/data/repositories/providers.dart';
+import 'package:unebb/domain/models/listening_enums.dart';
+import 'package:unebb/domain/models/listening_profile.dart';
+import 'package:unebb/features/auth/providers/auth_provider.dart';
+import 'package:unebb/features/auth/providers/profile_provider.dart';
+import 'package:unebb/features/listening/providers/listening_providers.dart';
+import 'package:unebb/features/listening/screens/listening_home_screen.dart';
+import 'package:unebb/features/listening/screens/listening_session_screen.dart';
+
+import '../../helpers/fakes.dart';
+import '../../helpers/listening_fakes.dart';
+import '../../helpers/test_app.dart';
+
+List<Override> _overrides({
+  required FakeListeningRepository repository,
+  FakeListeningAiService? ai,
+  FakeListeningAudioPlayer? player,
+}) =>
+    [
+      currentUserIdProvider.overrideWithValue(kTestUserId),
+      listeningRepositoryProvider.overrideWithValue(repository),
+      listeningAiServiceProvider.overrideWithValue(
+        ai ?? FakeListeningAiService(),
+      ),
+      listeningAudioPlayerProvider.overrideWithValue(
+        player ?? FakeListeningAudioPlayer(),
+      ),
+      profileProvider.overrideWith((ref) async => const UserProfile(
+            id: kTestUserId,
+            displayName: 'Tester',
+            nativeLanguage: 'Korean',
+            learningLanguage: 'Spanish',
+          )),
+    ];
+
+/// Lets async work and the 250 ms phase transitions finish (the loading
+/// animation repeats forever, so pumpAndSettle cannot be used).
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
+void main() {
+  group('listening tab', () {
+    testWidgets('asks a first-time learner where to start', (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(repository: FakeListeningRepository()),
+      ));
+      await _settle(tester);
+
+      expect(find.text('WHERE SHOULD WE START?'), findsOneWidget);
+      expect(find.text('A2 · Elementary'), findsOneWidget);
+      expect(find.text('Spanish'), findsWidgets);
+      expect(find.text('Travel'), findsOneWidget);
+      expect(find.text('5 sentences'), findsOneWidget);
+      expect(find.text('Start listening'), findsOneWidget);
+    });
+
+    testWidgets('shows the current level of a returning learner',
+        (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(
+          repository: FakeListeningRepository(
+            profile: const ListeningProfile(
+              language: 'Spanish',
+              ability: 4.4,
+              displayBand: 4,
+              attemptCount: 12,
+            ),
+          ),
+        ),
+      ));
+      await _settle(tester);
+
+      expect(find.text('B2'), findsOneWidget);
+      expect(find.text('Upper intermediate'), findsOneWidget);
+      expect(find.textContaining('12 sentences answered'), findsOneWidget);
+      expect(find.text('WHERE SHOULD WE START?'), findsNothing);
+    });
+  });
+
+  group('session', () {
+    testWidgets('listen, answer, see what was caught, finish', (tester) async {
+      final repository = FakeListeningRepository();
+      final ai = FakeListeningAiService();
+      final player = FakeListeningAudioPlayer();
+      await tester.pumpWidget(await testApp(
+        const ListeningSessionScreen(
+          config: ListeningSessionConfig(
+            language: 'Spanish',
+            topic: 'travel',
+            length: 1,
+            startBand: CefrBand.b1,
+          ),
+        ),
+        overrides: _overrides(repository: repository, ai: ai, player: player),
+      ));
+      await _settle(tester);
+
+      // Answering: played once automatically, nothing typed yet.
+      expect(find.text('What did you hear?'), findsOneWidget);
+      expect(find.text('Played once'), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+      final check = find.widgetWithText(FilledButton, 'Check');
+      expect(tester.widget<FilledButton>(check).onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), '내일 빵을 사요');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(check).onPressed, isNotNull);
+      await tester.tap(check);
+      await _settle(tester);
+
+      // Result: 62 %, the original, the meaning and each unit.
+      expect(find.text('You caught part of it'), findsOneWidget);
+      expect(find.text('Mañana voy a comprar pan en la panadería.'),
+          findsOneWidget);
+      expect(find.text('내일 빵집에서 빵을 살 거예요.'), findsOneWidget);
+      expect(find.text('voy a comprar pan'), findsOneWidget);
+      expect(find.text('장소'), findsOneWidget); // unit note
+      expect(find.textContaining('panadero'), findsOneWidget); // misheard
+      expect(find.text('Names & places'), findsOneWidget);
+      expect(repository.recorded, hasLength(1));
+
+      await tester.tap(find.text('See results'));
+      await _settle(tester);
+
+      expect(find.text('Session complete!'), findsOneWidget);
+      expect(find.textContaining('Level B1'), findsOneWidget);
+      expect(find.text('Practice again'), findsOneWidget);
+    });
+
+    testWidgets('"I don\'t know" shows the answer without an evaluation',
+        (tester) async {
+      final ai = FakeListeningAiService();
+      await tester.pumpWidget(await testApp(
+        const ListeningSessionScreen(
+          config: ListeningSessionConfig(
+            language: 'Spanish',
+            topic: 'travel',
+            length: 3,
+          ),
+        ),
+        overrides: _overrides(repository: FakeListeningRepository(), ai: ai),
+      ));
+      await _settle(tester);
+
+      await tester.tap(find.text("I don't know"));
+      await _settle(tester);
+
+      expect(ai.evaluated, isEmpty);
+      expect(find.text('Most of it got away'), findsOneWidget);
+      expect(find.text('Skipped'), findsOneWidget);
+      expect(find.text('Next sentence'), findsOneWidget);
+    });
+
+    testWidgets('a generation failure offers a retry', (tester) async {
+      final ai = FakeListeningAiService()
+        ..generateErrors.add(Exception('AI service error'));
+      await tester.pumpWidget(await testApp(
+        const ListeningSessionScreen(
+          config: ListeningSessionConfig(
+            language: 'Spanish',
+            topic: 'travel',
+            length: 2,
+          ),
+        ),
+        overrides: _overrides(repository: FakeListeningRepository(), ai: ai),
+      ));
+      await _settle(tester);
+
+      expect(find.text('Retry'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await _settle(tester);
+      expect(find.text('What did you hear?'), findsOneWidget);
+    });
+  });
+}

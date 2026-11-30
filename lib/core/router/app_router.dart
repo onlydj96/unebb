@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:unebb/core/constants/languages.dart';
+import 'package:unebb/domain/models/listening_enums.dart';
 import 'package:unebb/features/auth/providers/auth_provider.dart';
 import 'package:unebb/features/auth/providers/profile_provider.dart';
 import 'package:unebb/features/auth/screens/login_screen.dart';
@@ -13,6 +15,9 @@ import 'package:unebb/features/decks/screens/deck_detail_screen.dart';
 import 'package:unebb/features/decks/screens/decks_list_screen.dart';
 import 'package:unebb/features/home/screens/dashboard_screen.dart';
 import 'package:unebb/features/home/screens/home_shell_screen.dart';
+import 'package:unebb/features/listening/providers/listening_providers.dart';
+import 'package:unebb/features/listening/screens/listening_home_screen.dart';
+import 'package:unebb/features/listening/screens/listening_session_screen.dart';
 import 'package:unebb/features/review/screens/review_screen.dart';
 import 'package:unebb/features/settings/screens/settings_screen.dart';
 import 'package:unebb/features/vocabulary/screens/add_word_screen.dart';
@@ -134,7 +139,16 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          // Settings tab (index 2)
+          // Listening tab (index 2)
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/listening',
+                builder: (context, state) => const ListeningHomeScreen(),
+              ),
+            ],
+          ),
+          // Settings tab (index 3)
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -184,6 +198,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/word-added/:id',
         builder: (context, state) =>
             WordAddedScreen(vocabularyId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/listening/session',
+        builder: (context, state) {
+          final params = state.uri.queryParameters;
+          return ListeningSessionScreen(
+            config: ListeningSessionConfig(
+              language:
+                  params['language'] ?? SupportedLanguages.defaultLearning,
+              topic: params['topic'] ?? 'daily life',
+              length: (int.tryParse(params['length'] ?? '') ?? 5).clamp(1, 20),
+              startBand: CefrBand.tryParse(params['start']),
+            ),
+          );
+        },
       ),
       GoRoute(
         path: '/review',

@@ -2,17 +2,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:unebb/data/repositories/supabase_deck_repository.dart';
 import 'package:unebb/data/repositories/supabase_error_pattern_repository.dart';
+import 'package:unebb/data/repositories/supabase_listening_repository.dart';
 import 'package:unebb/data/repositories/supabase_memory_state_repository.dart';
 import 'package:unebb/data/repositories/supabase_review_repository.dart';
 import 'package:unebb/data/repositories/supabase_vocabulary_repository.dart';
 import 'package:unebb/data/services/ai_evaluation_service.dart';
 import 'package:unebb/data/services/ai_explanation_service.dart';
+import 'package:unebb/data/services/ai_listening_service.dart';
 import 'package:unebb/data/services/ai_question_service.dart';
 import 'package:unebb/domain/repositories/deck_repository.dart';
 import 'package:unebb/domain/repositories/error_pattern_repository.dart';
+import 'package:unebb/domain/repositories/listening_repository.dart';
 import 'package:unebb/domain/repositories/memory_state_repository.dart';
 import 'package:unebb/domain/repositories/review_repository.dart';
 import 'package:unebb/domain/repositories/vocabulary_repository.dart';
+import 'package:unebb/domain/services/listening_level_service.dart';
+import 'package:unebb/domain/services/listening_scoring.dart';
 import 'package:unebb/domain/services/memory_service.dart';
 import 'package:unebb/domain/services/review_queue_builder.dart';
 
@@ -59,3 +64,19 @@ final errorPatternRepositoryProvider = Provider<ErrorPatternRepository>((ref) {
 final deckRepositoryProvider = Provider<DeckRepository>((ref) {
   return SupabaseDeckRepository(ref.read(supabaseClientProvider));
 });
+
+final listeningRepositoryProvider = Provider<ListeningRepository>((ref) {
+  return SupabaseListeningRepository(ref.read(supabaseClientProvider));
+});
+
+final listeningAiServiceProvider = Provider<ListeningAiService>((ref) {
+  return ListeningAiService(ref.read(supabaseClientProvider));
+});
+
+final listeningLevelServiceProvider = Provider<ListeningLevelService>(
+  (_) => const ListeningLevelService(),
+);
+
+final listeningScoringProvider = Provider<ListeningScoring>(
+  (_) => const ListeningScoring(),
+);

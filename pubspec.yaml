@@ -68,6 +68,9 @@ dependencies:
   # Local cache
   shared_preferences: ^2.3.4
 
+  # Listening practice - plays the generated speech (signed Storage URLs)
+  audioplayers: ^6.8.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
