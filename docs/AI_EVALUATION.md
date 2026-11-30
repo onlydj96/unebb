@@ -230,3 +230,20 @@ The LLM evaluates learning.
 The application controls learning state.
 
 The Memory Model controls review scheduling.
+
+---
+
+## Listening Evaluation
+
+Listening practice (docs/LISTENING.md) follows the same rule.
+
+- `generate-listening-item`: the app decides the difficulty (band, length,
+  sentence count, pace); the LLM writes a sentence to that spec, its
+  translation and its **meaning units** (2–5, each `core` or `detail`).
+  Gemini TTS speaks it.
+- `evaluate-listening`: the LLM only **classifies** each unit as `full`,
+  `partial` or `missed`, picks error types from a fixed list and writes
+  short feedback. Answers in the native or the target language are both
+  accepted; paraphrases count.
+- The app computes the score (weighted mean of the verdicts) and the new
+  ability (`ListeningLevelService`). The LLM never sees or sets the level.

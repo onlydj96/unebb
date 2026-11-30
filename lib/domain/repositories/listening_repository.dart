@@ -1,0 +1,18 @@
+import 'package:unebb/domain/models/listening_attempt.dart';
+import 'package:unebb/domain/models/listening_enums.dart';
+import 'package:unebb/domain/models/listening_profile.dart';
+
+abstract interface class ListeningRepository {
+  /// The learner's level in [language], or null before their first answer.
+  Future<ListeningProfile?> getProfile(String language);
+
+  /// The error types of the learner's [limit] most recent answers in
+  /// [language], newest first, flattened (for weak spots).
+  Future<List<ListeningErrorType>> recentErrorTypes(
+    String language, {
+    int limit = 30,
+  });
+
+  /// Stores [attempt] and the new profile state in one atomic server call.
+  Future<void> recordAttempt(ListeningAttempt attempt);
+}

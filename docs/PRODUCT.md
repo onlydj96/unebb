@@ -100,3 +100,16 @@ Review scheduling should consider:
 - time since last review
 - consecutive correct answers
 - incorrect answers
+
+## Listening Practice (second feature)
+
+The learner picks a language, a topic and (the first time) a start level.
+The app plays one or two sentences at the learner's level, spoken by a
+native-accent voice; the learner writes what they understood — in their
+native language or in the target language. Each piece of meaning they
+caught earns partial credit, and the level adapts after every answer, so
+the sentences get harder as listening improves (longer, more complex,
+faster).
+
+The listening level is kept apart from word memory: it never changes a
+word's review schedule. Full specification: docs/LISTENING.md.

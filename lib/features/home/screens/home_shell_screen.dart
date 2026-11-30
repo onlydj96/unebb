@@ -5,7 +5,7 @@ import 'package:unebb/core/l10n/l10n.dart';
 import 'package:unebb/core/theme/app_colors.dart';
 
 /// Shell screen with bottom navigation bar.
-/// Contains Dashboard, Decks, and Settings tabs.
+/// Contains Dashboard, Decks, Listening and Settings tabs.
 class HomeShellScreen extends StatelessWidget {
   const HomeShellScreen({
     super.key,
@@ -40,6 +40,11 @@ class HomeShellScreen extends StatelessWidget {
               icon: const Icon(Icons.style_outlined),
               selectedIcon: const Icon(Icons.style),
               label: context.l10n.navDecks,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.headphones_outlined),
+              selectedIcon: const Icon(Icons.headphones_rounded),
+              label: context.l10n.navListening,
             ),
             NavigationDestination(
               icon: const Icon(Icons.settings_outlined),

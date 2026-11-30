@@ -248,3 +248,26 @@ Review history must be retained because future versions may estimate:
 - learning patterns
 
 Therefore historical learning data must not be discarded even when the current MemoryState changes.
+
+---
+
+# Listening Practice
+
+Same principle as words: a **current state** table and an append-only
+**history** table (details and the `record_listening_attempt` function in
+docs/LISTENING.md).
+
+```text
+listening_profiles     current level per (user, language): ability,
+                       display_band, attempt_count, last_attempt_at
+listening_items        generated sentences: text, display_text,
+                       translation, units, spec, audio_path …
+listening_attempts     every answer: unit_results, score, error_types,
+                       ability_before / ability_after … (append-only)
+```
+
+Storage bucket `listening-audio` (private): `<user_id>/<item_id>.wav`.
+
+All three tables use Row Level Security (`auth.uid() = user_id`); items are
+written by the `generate-listening-item` Edge Function, attempts and
+profiles only through `record_listening_attempt`.

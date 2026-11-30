@@ -212,7 +212,66 @@ The structured output example in `docs/AI_EVALUATION.md` has no `stage` field.
 
 ---
 
+## Listening Practice — Decisions (2026-11-30)
+
+See docs/LISTENING.md.
+
+### [DECISION-9] Speech for listening practice
+
+**RESOLVED 2026-11-30** — Server TTS with **Gemini 3.8 Flash TTS**
+(`gemini-3.8-flash-tts`, Interactions API) through the
+`generate-listening-item` Edge Function; the WAV is stored in Storage and
+played from a signed URL.
+
+- Device TTS (`flutter_tts`) was rejected: robotic, too clean (overstates
+  real listening ability), and voices are missing on some devices.
+- Compared (2026-11 public leaderboards): Gemini 3.8 Flash TTS ranks first
+  for Japanese and (Mexican) Spanish and is tied at the top for English
+  (VoiceArena); ElevenLabs Eleven v4 is consistently second to fifth and
+  cannot control speed. OpenAI's TTS models shut down on 2027-01-06.
+- Gemini takes the delivery style separately from the text
+  (`speech_metadata.style`), so the level's pace is never read aloud
+  (verified by transcribing 12 sentences back). The style ladder was
+  calibrated live: Spanish 96 / 114 / 171 / 223 wpm, Japanese 3.4 / 4.0 /
+  5.2 / 7.2 chars/s, English (one step slower, its voices are fast)
+  99 / 120 / 189 / 255 wpm for slow / moderate / natural / fast; fast is used
+  for C2 only. Regional voices from the Extended Voice Library give standard
+  accents (Tokyo, Castilian, General American…).
+- Cost ≈ $0.001 per sentence ($9 / 1M audio tokens; doubles 2027-01-01).
+  The provider sits behind `_shared/tts.ts`.
+
+### [DECISION-10] Listening level model
+
+**RESOLVED 2026-11-30** — Elo-style continuous ability (1.0–6.99 = A1–C2)
+with partial-credit scores, in the pure domain service
+`ListeningLevelService`. Items are generated at the learner's ability
+(≈ 75 % expected); K shrinks with experience; replays/slow playback discount
+the difficulty; the shown band has hysteresis. The learner's chosen start
+band is only the starting point. Constants are first estimates, to be tuned
+with real attempts.
+
+### [DECISION-11] Answer language and grading
+
+**RESOLVED 2026-11-30** — Free: the learner answers in their native
+language or the target language; the evaluator detects which. The LLM
+classifies predefined meaning units (full / partial / missed) and picks
+error types from a fixed list; the app computes the score. Dictation
+accuracy (target-language answers) is informational only.
+
+### [DECISION-12] Listening audio storage
+
+**RESOLVED 2026-11-30** — WAV as returned by Gemini (24 kHz mono, ~48 KB/s)
+in the private `listening-audio` bucket, per user; 6-hour signed URLs.
+Compression and a retention policy are follow-ups (see below).
+
+---
+
 ## FUTURE — Post-MVP
+
+- Listening: voice answers (STT); add unknown words from a sentence to a
+  deck; compressed audio (Opus/MP3) and audio retention; a shared item bank
+  across learners (cuts TTS/LLM cost per learner); manual level reset and a
+  listening statistics screen; tune the level-model constants on real data
 
 These items are acknowledged but intentionally deferred.
 

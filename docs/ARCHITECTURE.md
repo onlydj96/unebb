@@ -21,7 +21,10 @@ Backend services:
 - Supabase Edge Functions
 
 AI:
-- OpenAI API
+- OpenAI API — text: explanations, questions, evaluations, listening
+  sentences (`gpt-5.6-luna`)
+- Gemini API — speech for listening practice (`gemini-3.8-flash-tts`,
+  docs/LISTENING.md)
 
 ---
 
@@ -122,9 +125,13 @@ lib/
 │   ├── vocabulary/
 │   │   ├── screens/
 │   │   └── providers/
-│   └── review/
+│   ├── review/
+│   │   ├── screens/
+│   │   └── providers/
+│   └── listening/        # Listening practice (docs/LISTENING.md)
 │       ├── screens/
-│       └── providers/
+│       ├── providers/
+│       └── widgets/
 │
 ├── shared/
 │   └── widgets/          # Design system components (AppButton, AppCard, etc.)
@@ -147,17 +154,27 @@ Dependency direction: `features/` → `domain/` ← `data/`
 ```text
 supabase/
 ├── functions/
-│   ├── _shared/          # Shared helpers (auth.ts: resolve the signed-in user)
+│   ├── _shared/          # Shared helpers (auth.ts: resolve the signed-in user;
+│   │                     #   openai.ts; tts.ts: Gemini speech synthesis)
 │   ├── evaluate-answer/
+│   ├── evaluate-listening/
 │   ├── generate-explanation/
+│   ├── generate-listening-item/
 │   └── generate-question/
 └── migrations/           # SQL migration files (timestamped)
 ```
 
 Every Edge Function resolves the signed-in user with `requireUser()` before
-spending OpenAI credit. Functions that write with the service role must scope
-every query to that user (`user_id=eq.<caller>`), because the service role
-bypasses Row Level Security.
+spending OpenAI or Gemini credit. Functions that write with the service role
+must scope every query to that user (`user_id=eq.<caller>`), because the
+service role bypasses Row Level Security.
+
+Edge Function secrets: `OPENAI_API_KEY`, `GEMINI_API_KEY` (set with
+`supabase secrets set`; a local copy for `supabase functions serve` lives in
+the git-ignored `supabase/functions/.env`).
+
+Storage: the private `listening-audio` bucket holds the generated speech
+(`<user_id>/<item_id>.wav`); the app plays it through signed URLs.
 
 ---
 

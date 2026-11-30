@@ -1255,6 +1255,462 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t prepare a practice sentence. Try again or move on.'**
   String get errorPracticeUnavailable;
+
+  /// No description provided for @navListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening'**
+  String get navListening;
+
+  /// No description provided for @listeningTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening practice'**
+  String get listeningTitle;
+
+  /// No description provided for @listeningIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Hear a short sentence at your level and write what you understood — in your own language or the one you\'re learning.'**
+  String get listeningIntro;
+
+  /// No description provided for @listeningYourLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Your level'**
+  String get listeningYourLevel;
+
+  /// No description provided for @listeningLevelAdapts.
+  ///
+  /// In en, this message translates to:
+  /// **'Adapts automatically as you practise'**
+  String get listeningLevelAdapts;
+
+  /// No description provided for @listeningAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 sentence answered} other{{count} sentences answered}}'**
+  String listeningAnswered(int count);
+
+  /// No description provided for @listeningStartLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Where should we start?'**
+  String get listeningStartLevel;
+
+  /// No description provided for @listeningStartLevelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No need to be exact — the level adjusts after a few sentences.'**
+  String get listeningStartLevelHint;
+
+  /// No description provided for @cefrA1.
+  ///
+  /// In en, this message translates to:
+  /// **'Beginner'**
+  String get cefrA1;
+
+  /// No description provided for @cefrA2.
+  ///
+  /// In en, this message translates to:
+  /// **'Elementary'**
+  String get cefrA2;
+
+  /// No description provided for @cefrB1.
+  ///
+  /// In en, this message translates to:
+  /// **'Intermediate'**
+  String get cefrB1;
+
+  /// No description provided for @cefrB2.
+  ///
+  /// In en, this message translates to:
+  /// **'Upper intermediate'**
+  String get cefrB2;
+
+  /// No description provided for @cefrC1.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get cefrC1;
+
+  /// No description provided for @cefrC2.
+  ///
+  /// In en, this message translates to:
+  /// **'Proficient'**
+  String get cefrC2;
+
+  /// No description provided for @listeningTopic.
+  ///
+  /// In en, this message translates to:
+  /// **'Topic'**
+  String get listeningTopic;
+
+  /// No description provided for @topicDailyLife.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily life'**
+  String get topicDailyLife;
+
+  /// No description provided for @topicTravel.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel'**
+  String get topicTravel;
+
+  /// No description provided for @topicFood.
+  ///
+  /// In en, this message translates to:
+  /// **'Food'**
+  String get topicFood;
+
+  /// No description provided for @topicWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work & school'**
+  String get topicWork;
+
+  /// No description provided for @topicShopping.
+  ///
+  /// In en, this message translates to:
+  /// **'Shopping'**
+  String get topicShopping;
+
+  /// No description provided for @topicHealth.
+  ///
+  /// In en, this message translates to:
+  /// **'Health'**
+  String get topicHealth;
+
+  /// No description provided for @topicHobbies.
+  ///
+  /// In en, this message translates to:
+  /// **'Hobbies'**
+  String get topicHobbies;
+
+  /// No description provided for @topicNews.
+  ///
+  /// In en, this message translates to:
+  /// **'News'**
+  String get topicNews;
+
+  /// No description provided for @listeningCustomTopic.
+  ///
+  /// In en, this message translates to:
+  /// **'Or type your own topic'**
+  String get listeningCustomTopic;
+
+  /// No description provided for @listeningLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Sentences per session'**
+  String get listeningLength;
+
+  /// No description provided for @listeningSentences.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sentences'**
+  String listeningSentences(int count);
+
+  /// No description provided for @listeningStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start listening'**
+  String get listeningStart;
+
+  /// No description provided for @listeningPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing a sentence for you…'**
+  String get listeningPreparing;
+
+  /// No description provided for @listeningPreparingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Writing and recording it takes a few seconds.'**
+  String get listeningPreparingHint;
+
+  /// No description provided for @listeningFinishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving your results…'**
+  String get listeningFinishing;
+
+  /// No description provided for @listeningListen.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen'**
+  String get listeningListen;
+
+  /// No description provided for @listeningListenAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen again'**
+  String get listeningListenAgain;
+
+  /// No description provided for @listeningSlower.
+  ///
+  /// In en, this message translates to:
+  /// **'Slower'**
+  String get listeningSlower;
+
+  /// No description provided for @listeningStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get listeningStop;
+
+  /// No description provided for @listeningPlayCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Not played yet} =1{Played once} other{Played {count} times}}'**
+  String listeningPlayCount(int count);
+
+  /// No description provided for @listeningHelpNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra replays and slow playback count the sentence as easier.'**
+  String get listeningHelpNote;
+
+  /// No description provided for @listeningAudioFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The audio couldn\'t be played. Tap to try again.'**
+  String get listeningAudioFailed;
+
+  /// No description provided for @listeningWhatDidYouHear.
+  ///
+  /// In en, this message translates to:
+  /// **'What did you hear?'**
+  String get listeningWhatDidYouHear;
+
+  /// No description provided for @listeningAnswerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Write the meaning in your language or in {language}'**
+  String listeningAnswerHint(String language);
+
+  /// No description provided for @listeningCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get listeningCheck;
+
+  /// No description provided for @listeningDontKnow.
+  ///
+  /// In en, this message translates to:
+  /// **'I don\'t know'**
+  String get listeningDontKnow;
+
+  /// No description provided for @listeningChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking what you understood…'**
+  String get listeningChecking;
+
+  /// No description provided for @listeningVerdictHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'You caught it'**
+  String get listeningVerdictHigh;
+
+  /// No description provided for @listeningVerdictMid.
+  ///
+  /// In en, this message translates to:
+  /// **'You caught part of it'**
+  String get listeningVerdictMid;
+
+  /// No description provided for @listeningVerdictLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Most of it got away'**
+  String get listeningVerdictLow;
+
+  /// No description provided for @listeningWhatWasSaid.
+  ///
+  /// In en, this message translates to:
+  /// **'What was said'**
+  String get listeningWhatWasSaid;
+
+  /// No description provided for @listeningMeaning.
+  ///
+  /// In en, this message translates to:
+  /// **'Meaning'**
+  String get listeningMeaning;
+
+  /// No description provided for @listeningYourAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer'**
+  String get listeningYourAnswer;
+
+  /// No description provided for @listeningSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get listeningSkipped;
+
+  /// No description provided for @listeningPieces.
+  ///
+  /// In en, this message translates to:
+  /// **'Pieces of meaning'**
+  String get listeningPieces;
+
+  /// No description provided for @listeningCaught.
+  ///
+  /// In en, this message translates to:
+  /// **'Caught'**
+  String get listeningCaught;
+
+  /// No description provided for @listeningPartly.
+  ///
+  /// In en, this message translates to:
+  /// **'Partly'**
+  String get listeningPartly;
+
+  /// No description provided for @listeningMissed.
+  ///
+  /// In en, this message translates to:
+  /// **'Missed'**
+  String get listeningMissed;
+
+  /// No description provided for @listeningHeardDifferently.
+  ///
+  /// In en, this message translates to:
+  /// **'Heard differently'**
+  String get listeningHeardDifferently;
+
+  /// No description provided for @listeningDictationMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Dictation match {percent}%'**
+  String listeningDictationMatch(int percent);
+
+  /// No description provided for @listeningLevelUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Level up! You\'re now at {band}'**
+  String listeningLevelUp(String band);
+
+  /// No description provided for @listeningLevelDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjusted to {band} for now'**
+  String listeningLevelDown(String band);
+
+  /// No description provided for @listeningNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next sentence'**
+  String get listeningNext;
+
+  /// No description provided for @listeningSeeResults.
+  ///
+  /// In en, this message translates to:
+  /// **'See results'**
+  String get listeningSeeResults;
+
+  /// No description provided for @listeningAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Average understanding'**
+  String get listeningAverage;
+
+  /// No description provided for @listeningLevelChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Level {from} → {to}'**
+  String listeningLevelChange(String from, String to);
+
+  /// No description provided for @listeningLevelSame.
+  ///
+  /// In en, this message translates to:
+  /// **'Level {band}'**
+  String listeningLevelSame(String band);
+
+  /// No description provided for @listeningWatchOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch out for'**
+  String get listeningWatchOut;
+
+  /// No description provided for @listeningUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 result couldn\'t be saved.} other{{count} results couldn\'t be saved.}}'**
+  String listeningUnsaved(int count);
+
+  /// No description provided for @listeningAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice again'**
+  String get listeningAgain;
+
+  /// No description provided for @listeningErrorNegation.
+  ///
+  /// In en, this message translates to:
+  /// **'Negation'**
+  String get listeningErrorNegation;
+
+  /// No description provided for @listeningErrorTense.
+  ///
+  /// In en, this message translates to:
+  /// **'Tense'**
+  String get listeningErrorTense;
+
+  /// No description provided for @listeningErrorNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Numbers & times'**
+  String get listeningErrorNumber;
+
+  /// No description provided for @listeningErrorProperNoun.
+  ///
+  /// In en, this message translates to:
+  /// **'Names & places'**
+  String get listeningErrorProperNoun;
+
+  /// No description provided for @listeningErrorFunctionWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Small words'**
+  String get listeningErrorFunctionWord;
+
+  /// No description provided for @listeningErrorConnectedSpeech.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked sounds'**
+  String get listeningErrorConnectedSpeech;
+
+  /// No description provided for @listeningErrorUnknownWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown words'**
+  String get listeningErrorUnknownWord;
+
+  /// No description provided for @listeningErrorSimilarSound.
+  ///
+  /// In en, this message translates to:
+  /// **'Similar sounds'**
+  String get listeningErrorSimilarSound;
+
+  /// No description provided for @listeningErrorSubjectObject.
+  ///
+  /// In en, this message translates to:
+  /// **'Who did what'**
+  String get listeningErrorSubjectObject;
+
+  /// No description provided for @listeningErrorMissedClause.
+  ///
+  /// In en, this message translates to:
+  /// **'A missed part'**
+  String get listeningErrorMissedClause;
+
+  /// No description provided for @listeningErrorIntent.
+  ///
+  /// In en, this message translates to:
+  /// **'The intent'**
+  String get listeningErrorIntent;
 }
 
 class _AppLocalizationsDelegate

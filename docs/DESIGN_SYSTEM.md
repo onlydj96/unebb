@@ -223,7 +223,9 @@ Prefer reusable design-system components.
 Implemented shared components (`lib/shared/widgets`): `BrandMark`,
 `AppEmptyState` / `ToneBadge`, `AppNotice`, `ScoreRing`, `SectionLabel`,
 `TagPill`, `MemoryIndicator` / `MemoryStrengthDelta`, `VocabularyCard`,
-`FeedbackCard`, `QuoteList` / `WordChips` / `MistakeList` (word content).
+`FeedbackCard`, `QuoteList` / `WordChips` / `MistakeList` (word content),
+`StepPage` (one step of a flow: scrollable column, pinned actions — review
+and listening), `BusyView` (waiting for the AI: `BrandPulse` + message).
 
 Shape: interactive controls are pills (`StadiumBorder`); cards use
 `AppRadius.large` (20); the review flash card uses `xLarge` (28). Surfaces

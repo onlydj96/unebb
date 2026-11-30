@@ -234,6 +234,88 @@ tsc --strict (Edge Functions, Deno shim) → OK
 - `supabase functions deploy generate-explanation evaluate-answer generate-question`
 - Confirm the `evaluate-answer` model id (`gpt-5.6-luna`) exists for the account
 
+## Phase 19 — Listening practice (2026-11-30)
+
+The second learning feature (docs/LISTENING.md): pick a language and a
+topic, hear one or two sentences at your level spoken by a native-accent
+voice, write what you understood in your own language or the target
+language, get partial credit per piece of meaning; the level adapts after
+every answer. Decisions: BACKLOG DECISION-9 … 12.
+
+- [x] Domain (pure Dart, unit-tested): `ListeningLevelService` — Elo-style
+      ability 1.0–6.99 (A1–C2), items at the learner's ability (≈ 75 %
+      expected), K 0.5 → 0.15 (0.3 after a 30-day break), replays / slow
+      playback discount the difficulty, shown band with 0.15 hysteresis,
+      spec per difficulty (sentences, length in words or characters, pace),
+      weak spots → every third item practises one; `ListeningScoring` —
+      weighted unit verdicts, dictation match (WER/CER) for target-language
+      answers; models `ListeningItem`, `ListeningEvaluation`,
+      `ListeningProfile`, `ListeningSpec`, `ListeningAttempt`, enums
+- [x] Data: `SupabaseListeningRepository` (profile, recent error types,
+      `record_listening_attempt` RPC), `ListeningAiService` (2 Edge
+      Functions), `AudioplayersListeningPlayer` (new dependency
+      `audioplayers` 6.8.1; plays the signed Storage URL, 0.75× slow play)
+- [x] App: Listening tab (language, level card or start band, topic presets
+      + custom, 5 / 10 sentences) and session screen (auto-play, replay,
+      slow, answer or "I don't know", result with original / translation /
+      units ✓△✗ / misheard / feedback / level change, summary). The next
+      item is generated while the current one is answered
+- [x] `StepPage` and `BusyView` moved from the review screen to
+      `shared/widgets` and used by both features
+- [x] Supabase: migration `20261130000001_create_listening.sql` (3 tables
+      with RLS, `record_listening_attempt`, private `listening-audio`
+      bucket); Edge Functions `generate-listening-item` (gpt-5.6-luna
+      strict JSON, length check + one retry, Gemini 3.8 Flash TTS, Storage,
+      signed URL) and `evaluate-listening` (per-unit verdicts, fixed error
+      types); `_shared/tts.ts` (Gemini Interactions API, style metadata for
+      pace, regional voice catalog)
+- [x] Strings (en/ko): navListening, listening*, cefr*, topic*
+
+### Verification (2026-11-30)
+
+```
+dart format --set-exit-if-changed lib test → 0 changed
+flutter analyze        → No issues found
+flutter test           → 283/283 passed (74 new: 54 domain, 15 notifier, 5 widget)
+deno check / lint      → clean (32 files)
+deno test --allow-env supabase/functions → 86 passed (56 new)
+migration              → applied twice to a throwaway supabase/postgres
+                         17.12 container; RPC, clamps and RLS exercised
+live TTS (Gemini)      → ja / es / en through _shared/tts.ts, 4–6 s per call
+```
+
+### Live TTS calibration (2026-11-30, paid key)
+
+Through `_shared/tts.ts`, one sentence per language:
+
+| Pace | Japanese | Spanish | English (one step slower) |
+|---|---|---|---|
+| slow | 3.4 chars/s | 96 wpm | 99 wpm |
+| moderate | 4.0 chars/s | 114 wpm | 120 wpm |
+| natural | 5.2 chars/s | 171 wpm | 189 wpm |
+| fast (C2 only) | 7.2 chars/s | 223 wpm | 255 wpm |
+
+- [x] Moderate is now "calm and unhurried" (the earlier wordings were as
+      slow as slow); fast is "lively, quick conversational pace" (the
+      earlier one gave English 350 wpm) and only used from d 6.0 (C2)
+- [x] English voices speak 213–290 wpm with no style, so English uses the
+      next slower style; the two fastest English voices (achird, callirrhoe)
+      were replaced by despina and schedar
+- [x] 12 generated sentences transcribed back by `gemini-3.8-flash`:
+      verbatim, the style is never spoken
+- [x] Billing works (past the Free Tier's 10 requests a day); 3 parallel
+      calls hit the per-minute limit, sequential calls do not — fine for one
+      learner (the app makes at most 2 at once)
+
+Not verified: the OpenAI prompts of the two new functions against the
+model (no OpenAI calls were made), playback on devices.
+
+### Follow-ups (need project access)
+- `supabase db push` (migration `20261130000001`)
+- `supabase secrets set --env-file supabase/functions/.env` (GEMINI_API_KEY)
+- `supabase functions deploy generate-listening-item evaluate-listening`
+- Try a real session per language (OpenAI prompts, device playback)
+
 ## Phase 18 — Review undo: take back the last answer (2026-11-20)
 
 A slip in a review (wrong button, typo, misheard voice answer, "next"
