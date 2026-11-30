@@ -21,11 +21,13 @@ import 'package:unebb/features/review/providers/voice_mode_provider.dart';
 import 'package:unebb/features/review/widgets/voice_mode_widgets.dart';
 import 'package:unebb/shared/widgets/app_empty_state.dart';
 import 'package:unebb/shared/widgets/brand_mark.dart';
+import 'package:unebb/shared/widgets/busy_view.dart';
 import 'package:unebb/shared/widgets/feedback_card.dart';
 import 'package:unebb/shared/widgets/labels.dart';
 import 'package:unebb/shared/widgets/memory_indicator.dart';
 import 'package:unebb/shared/widgets/phase_switcher.dart';
 import 'package:unebb/shared/widgets/score_ring.dart';
+import 'package:unebb/shared/widgets/step_page.dart';
 import 'package:unebb/shared/widgets/word_content.dart';
 
 class ReviewScreen extends ConsumerStatefulWidget {
@@ -249,7 +251,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen>
         child: KeyedSubtree(
           key: ValueKey('${state.phase}-${state.currentIndex}-$voiceEnabled'),
           child: switch (state.phase) {
-            ReviewPhase.loading => const _BusyView(word: '', message: ''),
+            ReviewPhase.loading => const BusyView(),
             ReviewPhase.empty => _EmptyView(
                 onBack: _close,
                 onReviewAll: state.sessionMode == 'due'
@@ -272,8 +274,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen>
                 onKnow: notifier.answerKnowWord,
                 onDontKnow: notifier.answerDontKnowWord,
               ),
-            ReviewPhase.generatingExplanation => _BusyView(
-                word: item?.word ?? '',
+            ReviewPhase.generatingExplanation => BusyView(
+                title: item?.word ?? '',
                 message: l10n.generatingExplanation,
               ),
             ReviewPhase.showExplanation when item != null => _ExplanationView(
@@ -286,8 +288,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen>
                 controller: _answerController,
                 onSubmit: () => _submit(notifier.submitMeaning),
               ),
-            ReviewPhase.evaluatingMeaning => _BusyView(
-                word: item?.word ?? '',
+            ReviewPhase.evaluatingMeaning => BusyView(
+                title: item?.word ?? '',
                 message: l10n.checkingYourAnswer,
               ),
             ReviewPhase.meaningFailed
@@ -298,8 +300,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen>
                 onNext: notifier.nextAfterFailed,
                 onPractice: state.canPractice ? notifier.startPractice : null,
               ),
-            ReviewPhase.generatingTranslation => _BusyView(
-                word: item?.word ?? '',
+            ReviewPhase.generatingTranslation => BusyView(
+                title: item?.word ?? '',
                 message: l10n.preparingTranslationExercise,
               ),
             ReviewPhase.translationInput when voiceEnabled && item != null =>
@@ -318,8 +320,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen>
                 onSubmit: () => _submit(notifier.submitTranslation),
                 onSkip: state.isPractice ? _skipPractice : null,
               ),
-            ReviewPhase.evaluatingTranslation => _BusyView(
-                word: item?.word ?? '',
+            ReviewPhase.evaluatingTranslation => BusyView(
+                title: item?.word ?? '',
                 message: l10n.evaluatingYourTranslation,
               ),
             ReviewPhase.showResult
@@ -357,7 +359,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen>
                 onSkip: state.canRetryStep ? notifier.nextWord : null,
               ),
             // A word-dependent phase without a word cannot be shown.
-            _ => const _BusyView(word: '', message: ''),
+            _ => const BusyView(),
           },
         ),
       ),
@@ -399,74 +401,6 @@ class _SessionProgressBar extends StatelessWidget {
           minHeight: 6,
           backgroundColor: AppColors.surfaceElevated,
           color: AppColors.cocoa,
-        ),
-      ),
-    );
-  }
-}
-
-/// Page layout for a review step: scrollable content, optionally centred
-/// vertically, with the primary actions pinned above the bottom edge.
-class _ReviewPage extends StatelessWidget {
-  const _ReviewPage({
-    required this.children,
-    this.actions,
-    this.centered = false,
-  });
-
-  final List<Widget> children;
-  final Widget? actions;
-  final bool centered;
-
-  static const _vPadding = AppSpacing.md + AppSpacing.lg;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    AppSpacing.md,
-                    20,
-                    AppSpacing.lg,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: (constraints.maxHeight - _vPadding)
-                          .clamp(0.0, double.infinity),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: centered
-                          ? MainAxisAlignment.center
-                          : MainAxisAlignment.start,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (actions != null)
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    AppSpacing.sm,
-                    20,
-                    AppSpacing.md,
-                  ),
-                  child: actions,
-                ),
-              ),
-          ],
         ),
       ),
     );
@@ -681,7 +615,7 @@ class _FlashCardFront extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _ReviewPage(
+    return StepPage(
       centered: true,
       children: [
         _WordCard(
@@ -723,7 +657,7 @@ class _AskKnowledgeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _ReviewPage(
+    return StepPage(
       centered: true,
       actions: _KnowButtons(onKnow: onKnow, onDontKnow: onDontKnow),
       children: [
@@ -823,7 +757,7 @@ class _ExplanationView extends StatelessWidget {
         ),
     ];
 
-    return _ReviewPage(
+    return StepPage(
       actions: _AfterMissActions(
         nextLabel: l10n.gotIt,
         onNext: onNext,
@@ -877,7 +811,7 @@ class _MeaningInputView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return _ReviewPage(
+    return StepPage(
       children: [
         const SizedBox(height: AppSpacing.md),
         Center(child: TagPill(item.language)),
@@ -905,50 +839,6 @@ class _MeaningInputView extends StatelessWidget {
           onSubmit: onSubmit,
         ),
       ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Busy view — shared for all loading phases
-// ---------------------------------------------------------------------------
-
-/// The word with the brand mark breathing underneath while the AI works.
-class _BusyView extends StatelessWidget {
-  const _BusyView({required this.word, required this.message});
-
-  final String word;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (word.isNotEmpty) ...[
-              Text(
-                word,
-                style: AppTypography.displayMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.xl),
-            ],
-            const BrandPulse(size: 52),
-            if (message.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                message,
-                style: AppTypography.bodyMedium
-                    .copyWith(color: AppColors.textSecondary),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }
@@ -995,7 +885,7 @@ class _MeaningFailedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return _ReviewPage(
+    return StepPage(
       actions: _AfterMissActions(
         nextLabel: l10n.nextWord,
         onNext: onNext,
@@ -1151,7 +1041,7 @@ class _TranslationInputView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final skip = onSkip;
-    return _ReviewPage(
+    return StepPage(
       children: [
         _TranslationPrompt(
           item: item,
@@ -1234,7 +1124,7 @@ class _ResultView extends StatelessWidget {
       ],
     ];
 
-    return _ReviewPage(
+    return StepPage(
       actions: FilledButton(
         onPressed: onNext,
         child: Text(isLast ? l10n.finish : l10n.nextWord),
@@ -1323,7 +1213,7 @@ class _PracticeResultView extends StatelessWidget {
       (l10n.naturalness, evaluation.exampleScore),
     ];
 
-    return _ReviewPage(
+    return StepPage(
       actions: FilledButton(
         onPressed: onNext,
         child: Text(isLast ? l10n.finish : l10n.nextWord),
@@ -1662,7 +1552,7 @@ class _VoiceShowWordViewState extends ConsumerState<_VoiceShowWordView> {
         voiceState.phase == VoiceModePhase.askingKnowledge ||
             voiceState.phase == VoiceModePhase.listeningKnowledge;
 
-    return _ReviewPage(
+    return StepPage(
       centered: true,
       actions: askingKnowledge
           ? _KnowButtons(
@@ -1786,7 +1676,7 @@ class _VoiceTranslationInputViewState
     final l10n = context.l10n;
     final skip = widget.onSkip;
 
-    return _ReviewPage(
+    return StepPage(
       children: [
         _TranslationPrompt(
           item: widget.item,
