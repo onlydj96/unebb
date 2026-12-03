@@ -229,8 +229,6 @@
   "topicHobbies": "취미",
   "topicNews": "뉴스",
   "topicAuto": "자동",
-  "listeningWordSource": "{level} 이하 단어 {words}개 중 하나가 문장마다 들어가요 (덱 {decks}개)",
-  "listeningWordsLevelling": "단어 {count}개의 레벨을 확인하고 있어요…",
   "listeningNoWordsAtLevel": "{language} 덱에 아직 {level} 이하 단어가 없어요. 더 쉬운 단어를 넣으면 이 레벨에서 연습할 수 있어요.",
   "listeningNoWordsTitle": "듣기는 내 덱의 단어로 문장을 만들어요",
   "listeningNoWordsMessage": "먼저 덱에 단어를 넣어 주세요. 들리는 문장마다 그중 하나가 들어가요.",

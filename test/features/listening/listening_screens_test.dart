@@ -7,6 +7,7 @@ import 'package:unebb/domain/models/deck.dart';
 import 'package:unebb/domain/models/listening_enums.dart';
 import 'package:unebb/domain/models/listening_profile.dart';
 import 'package:unebb/domain/models/vocabulary_item.dart';
+import 'package:unebb/domain/services/listening_word_picker.dart';
 import 'package:unebb/features/auth/providers/auth_provider.dart';
 import 'package:unebb/features/auth/providers/profile_provider.dart';
 import 'package:unebb/features/listening/providers/listening_providers.dart';
@@ -25,6 +26,7 @@ List<Override> _overrides({
   List<Deck>? decks,
   List<VocabularyItem>? words,
   FakeWordLevelService? levels,
+  FakeListeningWordSource? wordSource,
 }) =>
     [
       currentUserIdProvider.overrideWithValue(kTestUserId),
@@ -35,7 +37,8 @@ List<Override> _overrides({
       listeningAudioPlayerProvider.overrideWithValue(
         player ?? FakeListeningAudioPlayer(),
       ),
-      listeningWordSourceProvider.overrideWithValue(FakeListeningWordSource()),
+      listeningWordSourceProvider
+          .overrideWithValue(wordSource ?? FakeListeningWordSource()),
       deckRepositoryProvider.overrideWithValue(
         FakeDeckRepository(decks ?? [deck('es', language: 'Spanish')]),
       ),
@@ -141,102 +144,31 @@ void main() {
       expect(_chip('Spanish'), findsOneWidget);
       expect(find.text('English'), findsNothing);
       expect(tester.widget<ChoiceChip>(_chip('Spanish')).selected, isTrue);
-      // A first-time learner starts at A2 unless they pick another band.
-      expect(
-        find.text(
-            'Sentences are built from your 2 words at A2 or below, in 1 deck'),
-        findsOneWidget,
-      );
 
       await tester.tap(_chip('Japanese'));
       await _settle(tester);
       expect(tester.widget<ChoiceChip>(_chip('Japanese')).selected, isTrue);
-      expect(
-        find.text(
-            'Sentences are built from your 1 word at A2 or below, in 1 deck'),
-        findsOneWidget,
-      );
     });
 
     testWidgets(
-        'words above the level do not count; without any, there is no start',
+        'says nothing about the words: the start is on whatever their levels',
         (tester) async {
       await tester.pumpWidget(await testApp(
         const ListeningHomeScreen(),
         overrides: _overrides(
           repository: FakeListeningRepository(),
+          // Above the first-time A2 start, and one still without a level.
           words: [
-            vocab('a', deckId: 'es', language: 'Spanish', cefrBand: 4), // B2
-            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 5), // C1
+            vocab('a', deckId: 'es', language: 'Spanish', cefrBand: 4),
+            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 5),
           ],
-        ),
-      ));
-      await _settle(tester);
-
-      expect(
-        find.text('None of your Spanish words is at A2 or below yet. '
-            'Add easier words to practise at this level.'),
-        findsOneWidget,
-      );
-      expect(_startButton(tester).enabled, isFalse);
-
-      // Starting higher makes the B2 word fit.
-      await tester.tap(find.text('B2 · Upper intermediate'));
-      await _settle(tester);
-      expect(
-        find.text(
-            'Sentences are built from your 1 word at B2 or below, in 1 deck'),
-        findsOneWidget,
-      );
-      expect(_startButton(tester).enabled, isTrue);
-    });
-
-    testWidgets('a returning learner gets the words at their shown level',
-        (tester) async {
-      await tester.pumpWidget(await testApp(
-        const ListeningHomeScreen(),
-        overrides: _overrides(
-          repository: FakeListeningRepository(
-            profile: const ListeningProfile(
-              language: 'Spanish',
-              ability: 3.4,
-              displayBand: 3,
-              attemptCount: 8,
-            ),
-          ),
-          words: [
-            vocab('a', deckId: 'es', language: 'Spanish', cefrBand: 3),
-            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 4),
-          ],
-        ),
-      ));
-      await _settle(tester);
-
-      expect(
-        find.text(
-            'Sentences are built from your 1 word at B1 or below, in 1 deck'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('words whose level is being checked keep the start on',
-        (tester) async {
-      await tester.pumpWidget(await testApp(
-        const ListeningHomeScreen(),
-        overrides: _overrides(
-          repository: FakeListeningRepository(),
-          // The tagging does not finish: both words stay untagged.
           levels: FakeWordLevelService()..error = Exception('offline'),
-          words: [
-            vocab('a', deckId: 'es', language: 'Spanish'),
-            vocab('b', deckId: 'es', language: 'Spanish'),
-          ],
         ),
       ));
       await _settle(tester);
 
-      expect(find.text('Checking the level of 2 words…'), findsOneWidget);
-      expect(find.textContaining('None of your'), findsNothing);
+      expect(find.textContaining('or below'), findsNothing);
+      expect(find.textContaining('level of'), findsNothing);
       expect(_startButton(tester).enabled, isTrue);
     });
 
@@ -395,6 +327,41 @@ void main() {
       await tester.tap(find.text('Retry'));
       await _settle(tester);
       expect(find.text('What did you hear?'), findsOneWidget);
+    });
+
+    testWidgets(
+        'without a single word at the level the session says so, '
+        'with no retry', (tester) async {
+      final ai = FakeListeningAiService();
+      await tester.pumpWidget(await testApp(
+        const ListeningSessionScreen(
+          config: ListeningSessionConfig(
+            language: 'Spanish',
+            topic: 'travel',
+            length: 5,
+            startBand: CefrBand.a1,
+          ),
+        ),
+        overrides: _overrides(
+          repository: FakeListeningRepository(),
+          ai: ai,
+          wordSource: FakeListeningWordSource({
+            'Spanish': const [
+              ListeningWord(vocabularyId: 'c1', word: 'c1', band: CefrBand.c1),
+            ],
+          }),
+        ),
+      ));
+      await _settle(tester);
+
+      expect(ai.generated, isEmpty);
+      expect(
+        find.text('None of your Spanish words is at A1 or below yet. '
+            'Add easier words to practise at this level.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('Back'), findsOneWidget);
     });
   });
 }

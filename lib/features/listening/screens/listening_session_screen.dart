@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:unebb/core/exceptions/app_exceptions.dart';
 import 'package:unebb/core/l10n/l10n.dart';
 import 'package:unebb/core/theme/app_colors.dart';
 import 'package:unebb/core/theme/app_radius.dart';
@@ -149,13 +150,21 @@ class _ListeningSessionScreenState
                 title: state.error == null
                     ? l10n.errorGeneric
                     : friendlyErrorMessage(l10n, state.error!),
-                actions: [
-                  FilledButton(
-                    onPressed: _notifier.retry,
-                    child: Text(l10n.retry),
-                  ),
-                  OutlinedButton(onPressed: _close, child: Text(l10n.back)),
-                ],
+                // No word at the learner's level: trying again cannot help.
+                actions: state.error is NoListeningWordsException
+                    ? [
+                        FilledButton(onPressed: _close, child: Text(l10n.back)),
+                      ]
+                    : [
+                        FilledButton(
+                          onPressed: _notifier.retry,
+                          child: Text(l10n.retry),
+                        ),
+                        OutlinedButton(
+                          onPressed: _close,
+                          child: Text(l10n.back),
+                        ),
+                      ],
               ),
             _ => const BusyView(),
           },

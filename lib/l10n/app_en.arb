@@ -358,28 +358,6 @@
   "topicHobbies": "Hobbies",
   "topicNews": "News",
   "topicAuto": "Auto",
-  "listeningWordSource": "Sentences are built from your {words, plural, =1{1 word} other{{words} words}} at {level} or below, in {decks, plural, =1{1 deck} other{{decks} decks}}",
-  "@listeningWordSource": {
-    "placeholders": {
-      "words": {
-        "type": "int"
-      },
-      "level": {
-        "type": "String"
-      },
-      "decks": {
-        "type": "int"
-      }
-    }
-  },
-  "listeningWordsLevelling": "Checking the level of {count, plural, =1{1 word} other{{count} words}}…",
-  "@listeningWordsLevelling": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "listeningNoWordsAtLevel": "None of your {language} words is at {level} or below yet. Add easier words to practise at this level.",
   "@listeningNoWordsAtLevel": {
     "placeholders": {

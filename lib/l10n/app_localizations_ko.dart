@@ -701,16 +701,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get topicAuto => '자동';
 
   @override
-  String listeningWordSource(int words, String level, int decks) {
-    return '$level 이하 단어 $words개 중 하나가 문장마다 들어가요 (덱 $decks개)';
-  }
-
-  @override
-  String listeningWordsLevelling(int count) {
-    return '단어 $count개의 레벨을 확인하고 있어요…';
-  }
-
-  @override
   String listeningNoWordsAtLevel(String language, String level) {
     return '$language 덱에 아직 $level 이하 단어가 없어요. 더 쉬운 단어를 넣으면 이 레벨에서 연습할 수 있어요.';
   }

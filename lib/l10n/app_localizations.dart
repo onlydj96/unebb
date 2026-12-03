@@ -1400,18 +1400,6 @@ abstract class AppLocalizations {
   /// **'Auto'**
   String get topicAuto;
 
-  /// No description provided for @listeningWordSource.
-  ///
-  /// In en, this message translates to:
-  /// **'Sentences are built from your {words, plural, =1{1 word} other{{words} words}} at {level} or below, in {decks, plural, =1{1 deck} other{{decks} decks}}'**
-  String listeningWordSource(int words, String level, int decks);
-
-  /// No description provided for @listeningWordsLevelling.
-  ///
-  /// In en, this message translates to:
-  /// **'Checking the level of {count, plural, =1{1 word} other{{count} words}}…'**
-  String listeningWordsLevelling(int count);
-
   /// No description provided for @listeningNoWordsAtLevel.
   ///
   /// In en, this message translates to:

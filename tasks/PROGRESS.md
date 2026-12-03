@@ -263,14 +263,12 @@ still never writes `memory_states`. Decisions: BACKLOG DECISION-13 … 15.
       20 s) and the words of the last 10 items, keeps the words at or below
       the shown level, picks one per item (the first and each prefetch),
       tries one other word after a 422, stops with
-      `NoListeningWordsException` (naming the level) without words; the
-      result underlines the word. Listening tab: language chips from the
-      decks (the last language first), empty state with a way to the decks,
-      "Sentences are built from your N words at B1 or below, in M decks" —
-      or why there is no start ("None of your … words is at A2 or below
-      yet…", "Checking the level of N words…"), Auto topic first
-- [x] Strings (en/ko): topicAuto, listeningWordSource, listeningNoWords*,
-      listeningWordsLevelling, listeningGoToDecks
+      `NoListeningWordsException` without words (naming the level; Back
+      only); the result underlines the word. Listening tab: language chips
+      from the decks (the last language first), empty state with a way to
+      the decks, Auto topic first; no word counts — which words come up
+      follows from the level
+- [x] Strings (en/ko): topicAuto, listeningNoWords*, listeningGoToDecks
 - [x] Revised the same day: the first version only gave words above the
       level fewer tickets (and told the generator the word could be above
       the level); now such words never come up (BACKLOG DECISION-15)
@@ -280,9 +278,9 @@ still never writes `memory_states`. Decisions: BACKLOG DECISION-13 … 15.
 ```
 dart format --set-exit-if-changed lib test → 0 changed
 flutter analyze        → No issues found
-flutter test           → 321/321 passed (38 new: 14 word picker, 9 session,
-                         7 listening tab, 2 word source, 5 word levels,
-                         1 model)
+flutter test           → 320/320 passed (37 new: 14 word picker, 9 session,
+                         6 listening tab and session screen, 2 word source,
+                         5 word levels, 1 model)
 deno check / lint      → clean (39 files)
 deno test --allow-env supabase/functions → 113 passed (27 new)
 migrations             → all 19 applied to a throwaway supabase/postgres

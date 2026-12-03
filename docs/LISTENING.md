@@ -633,22 +633,20 @@ intact: `vocabulary_id` becomes NULL and `target.word` keeps the text.
 
 - Listening tab: language chips from the decks with the selection rules
   above (`ListeningRepository.lastLanguage` gives the last answer's
-  language), the empty state, and topic chips with Auto first. Under the
-  level (or the start band picker) a line tells which words the sentences
-  can use, for the level shown — or chosen, the first time:
-  - "Sentences are built from your N words at B1 or below, in M decks"
-  - none at that level: "None of your Spanish words is at A2 or below yet.
-    Add easier words to practise at this level." — and no start button
-  - words still being levelled: "Checking the level of N words…" (the start
-    stays on: the session waits for them)
+  language), the empty state, and topic chips with Auto first. The tab says
+  nothing about which words the sentences use: that follows from the level
+  (at C1 every word at or below C1, at A1 only the A1 words), and the start
+  button is on whenever the level is known.
 - Session: at the start the pool (`ListeningWordSource`: vocabulary, memory
   states and decks, synced like a review session, untagged words tagged
   first) and the recently heard words (`recentWordIds`) are read, and the
   words at or below the shown level are kept. None →
-  `NoListeningWordsException` (with the level when the language has words;
-  error view with retry). A word is picked for every item (the first and
-  each prefetch) and sent with the request; on a 422
-  (`ListeningWordNotUsedException`) one other word is tried.
+  `NoListeningWordsException`: the error view names the level when the
+  language has words ("None of your Spanish words is at A2 or below yet.
+  Add easier words to practise at this level.") and offers only Back. A
+  word is picked for every item (the first and each prefetch) and sent with
+  the request; on a 422 (`ListeningWordNotUsedException`) one other word is
+  tried.
 - Result: the deck word is underlined in the original (`display_form`, or
   `form` when there is no display text). The rest of the result, the
   session summary and the level update stay as in v1.
@@ -658,8 +656,8 @@ intact: `vocabulary_id` becomes NULL and `target.word` keeps the text.
 | Situation | Behaviour |
 |---|---|
 | No deck with a usable word | Empty state; nothing to start |
-| Words in the language, but none at or below the learner's level | The tab says so and offers no start; a higher start band (first time) or easier words make it possible. A word above the level is never used instead |
-| Words whose level is not known yet | Not used. The tab shows "Checking the level of N words…"; a session start waits up to 20 s for them |
+| Words in the language, but none at or below the learner's level | The session says so and offers only Back; a higher start band (first time) or easier words make it possible. A word above the level is never used instead |
+| Words whose level is not known yet | Not used; a session start waits up to 20 s for them to be tagged |
 | Fewer words than sentences in the session | The session runs; words repeat once every word has been used |
 | Only never-reviewed words | Used normally (all are at × ½, so their relative odds do not change) |
 | A word saved in another language than its deck, or a word without a deck | Not used |

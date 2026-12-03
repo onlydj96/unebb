@@ -282,9 +282,10 @@ button, per-word verdict or word statistics) and still never writes
 
 - Only words tagged at or below the learner's level come up (the level
   shown when the session starts), so the whole sentence stays at the level.
-  No such word → no session; the tab says so. The item's difficulty is not
-  adjusted for the word, so the ability adapts to sentences that hold the
-  learner's own words, which is what is practised.
+  No such word → the session says so (Back only); the tab itself shows no
+  word counts. The item's difficulty is not adjusted for the word, so the
+  ability adapts to sentences that hold the learner's own words, which is
+  what is practised.
 - Priority when the constraints conflict: word = level > weak-spot focus >
   topic. The new default topic is "Auto".
 - Not in v2: choosing single decks, words without a deck.
