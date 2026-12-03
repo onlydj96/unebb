@@ -280,6 +280,16 @@ migrations             → all 21 applied to a throwaway supabase/postgres
                          it; the recalibration clears every band
 ```
 
+### Deployed (2026-12-03)
+- [x] `git push` main (with Phase 22's fix and Phase 23)
+- [x] `supabase functions deploy classify-word-levels generate-explanation`
+      (v2, v12): the downloaded sources match the commit; anonymous calls
+      get 401
+- [x] `supabase db push --remote` — migration `20261203000003`; the history
+      matches the repo (21 migrations); all 447 bands cleared. Before, A1 …
+      C2: English 2 · 5 · 9 · 62 · 139 · 6, Spanish 5 · 48 · 41 · 24 · 1 · 0,
+      Japanese 71 · 30 · 3 · 1 · 0 · 0
+
 ## Phase 23 — Every word gets a level (2026-12-03)
 
 Superseded the same day by Phase 24: the explanation no longer brings the
