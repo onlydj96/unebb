@@ -358,7 +358,7 @@
   "topicHobbies": "Hobbies",
   "topicNews": "News",
   "topicAuto": "Auto",
-  "listeningWordSource": "Every sentence holds one of your {words, plural, =1{1 word} other{{words} words}} from {decks, plural, =1{1 deck} other{{decks} decks}}",
+  "listeningWordSource": "Sentences are built from your {words, plural, =1{1 word} other{{words} words}} in {decks, plural, =1{1 deck} other{{decks} decks}}",
   "@listeningWordSource": {
     "placeholders": {
       "words": {

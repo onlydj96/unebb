@@ -1403,7 +1403,7 @@ abstract class AppLocalizations {
   /// No description provided for @listeningWordSource.
   ///
   /// In en, this message translates to:
-  /// **'Every sentence holds one of your {words, plural, =1{1 word} other{{words} words}} from {decks, plural, =1{1 deck} other{{decks} decks}}'**
+  /// **'Sentences are built from your {words, plural, =1{1 word} other{{words} words}} in {decks, plural, =1{1 deck} other{{decks} decks}}'**
   String listeningWordSource(int words, int decks);
 
   /// No description provided for @listeningNoWordsTitle.

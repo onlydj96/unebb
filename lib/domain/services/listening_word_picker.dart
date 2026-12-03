@@ -11,12 +11,16 @@ class ListeningWord {
   const ListeningWord({
     required this.vocabularyId,
     required this.word,
+    this.deckId,
     this.band,
     this.lastReviewedAt,
   });
 
   final String vocabularyId;
   final String word;
+
+  /// The deck the word is in.
+  final String? deckId;
 
   /// The word's level; null until it has been tagged.
   final CefrBand? band;
@@ -114,6 +118,7 @@ class ListeningWordPicker {
           ListeningWord(
             vocabularyId: word.id,
             word: word.word.trim(),
+            deckId: word.deckId,
             band: switch (word.cefrBand) {
               final int level => CefrBand.fromLevel(level),
               null => null,

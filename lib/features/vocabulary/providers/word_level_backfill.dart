@@ -51,13 +51,14 @@ class WordLevelBackfill {
   }
 
   Future<void> _tag(List<String> ids) async {
-    final service = _ref.read(wordLevelServiceProvider);
     for (var start = 0;
         start < ids.length;
         start += WordLevelService.maxWords) {
       final end = math.min(start + WordLevelService.maxWords, ids.length);
       try {
-        final levels = await service.classify(ids.sublist(start, end));
+        final levels = await _ref
+            .read(wordLevelServiceProvider)
+            .classify(ids.sublist(start, end));
         _ref.read(vocabularyNotifierProvider.notifier).applyLevels(levels);
       } catch (e) {
         // The rest waits for the next app run.

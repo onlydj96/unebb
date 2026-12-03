@@ -37,6 +37,15 @@ final listeningProfileProvider =
   },
 );
 
+/// The language of the learner's most recent listening answer (null before
+/// the first): the listening tab starts there when it is still offered.
+final lastListeningLanguageProvider =
+    FutureProvider.autoDispose<String?>((ref) async {
+  ref.watch(currentUserIdProvider);
+  final language = await ref.read(listeningRepositoryProvider).lastLanguage();
+  return language == null ? null : SupportedLanguages.normalize(language);
+});
+
 /// Where a listening session gets the learner's deck words from.
 final listeningWordSourceProvider = Provider<ListeningWordSource>(
   ListeningWordSource.new,

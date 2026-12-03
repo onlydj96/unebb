@@ -186,6 +186,12 @@ class FakeListeningRepository implements ListeningRepository {
   /// Deck words of the latest items, newest first.
   List<String> recentWords;
 
+  /// The language of the latest answer.
+  String? lastAnswerLanguage;
+
+  @override
+  Future<String?> lastLanguage() async => lastAnswerLanguage;
+
   /// When set, reading the recent words throws this.
   Object? recentWordsError;
   final List<(String language, int limit)> recentWordQueries = [];

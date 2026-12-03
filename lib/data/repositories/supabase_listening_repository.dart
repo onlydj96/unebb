@@ -53,6 +53,18 @@ class SupabaseListeningRepository implements ListeningRepository {
   }
 
   @override
+  Future<String?> lastLanguage() async {
+    final row = await _client
+        .from('listening_profiles')
+        .select('language')
+        .eq('user_id', _userId)
+        .order('last_attempt_at', ascending: false, nullsFirst: false)
+        .limit(1)
+        .maybeSingle();
+    return row?['language'] as String?;
+  }
+
+  @override
   Future<List<String>> recentWordIds(String language, {int limit = 10}) async {
     final rows = await _client
         .from('listening_items')

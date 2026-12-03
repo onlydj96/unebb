@@ -749,7 +749,7 @@ class AppLocalizationsEn extends AppLocalizations {
       other: '$decks decks',
       one: '1 deck',
     );
-    return 'Every sentence holds one of your $_temp0 from $_temp1';
+    return 'Sentences are built from your $_temp0 in $_temp1';
   }
 
   @override
