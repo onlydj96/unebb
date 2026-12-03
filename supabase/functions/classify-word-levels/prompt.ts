@@ -8,15 +8,13 @@
 
 import { isUuid } from "../_shared/auth.ts";
 import { normalizeLanguage } from "../_shared/language.ts";
-import { isRecord, type Parsed } from "../_shared/listening.ts";
+import { cleanWord, isRecord, type Parsed } from "../_shared/listening.ts";
 import { strictJsonFormat } from "../_shared/openai.ts";
 import { BAND_SCHEMA, bandLevel, WORD_LEVEL_RULE } from "../_shared/word_level.ts";
 
 /** generate-explanation's model: one rule, one judge for both paths. */
 export const CLASSIFY_MODEL = "gpt-4o-mini";
 export const MAX_WORDS = 50;
-/** A word or a phrase, never a paragraph: longer entries are cut. */
-export const MAX_WORD_LENGTH = 80;
 
 export interface WordRow {
   id: string;
@@ -70,12 +68,6 @@ ${WORD_LEVEL_RULE}
 
 Reply with the JSON object defined by the response schema: one entry per word in "levels",
 with the word's n and its cefr_band.`;
-
-/** Whitespace collapsed, at most MAX_WORD_LENGTH characters. */
-export function cleanWord(value: string): string {
-  const collapsed = value.replace(/\s+/g, " ").trim();
-  return Array.from(collapsed).slice(0, MAX_WORD_LENGTH).join("");
-}
 
 /** The Chat Completions body that classifies [words] (numbered from 1). */
 export function buildClassifyRequest(words: WordRow[]): Record<string, unknown> {

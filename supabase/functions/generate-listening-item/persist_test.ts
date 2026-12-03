@@ -9,6 +9,7 @@ import {
   deleteAudio,
   insertItem,
   type ItemRow,
+  readWord,
   recentTexts,
   SIGNED_URL_TTL_SECONDS,
   signAudioUrl,
@@ -19,6 +20,7 @@ import {
 const config: ServiceConfig = { url: "https://project.supabase.co", key: "service-key" };
 const USER = "8f14e45f-ceea-467e-a8d6-8b0a2f0c9d11";
 const ITEM = "3f8a1c2e-0d4b-4e6f-9a7b-1c2d3e4f5a6b";
+const WORD = "0b3c6a0e-1111-4c1e-9f00-000000000001";
 
 type Call = { url: string; init?: RequestInit };
 
@@ -157,6 +159,8 @@ test("the item row is inserted with the caller's user id", async () => {
     voice: "es-es-tutor-12",
     audio_path: audioPath(USER, ITEM),
     audio_duration_ms: 1200,
+    vocabulary_id: WORD,
+    target: { word: "hola", form: "Hola", display_form: "Hola" },
   };
   const { result, calls } = await withFetch(
     () => new Response(null, { status: 201 }),
@@ -184,4 +188,37 @@ test("an orphaned upload is deleted from the caller's folder", async () => {
     calls[0].url,
     `https://project.supabase.co/storage/v1/object/listening-audio/${USER}/${ITEM}.wav`,
   );
+});
+
+test("the deck word is read from the caller's own vocabulary", async () => {
+  const { result, calls } = await withFetch(
+    () => Response.json([{ word: "  la fecha límite ", language: "es" }]),
+    () => readWord(config, USER, WORD),
+  );
+  assert.deepEqual(result, { found: true, word: "la fecha límite", language: "es" });
+  const url = new URL(calls[0].url);
+  assert.equal(url.pathname, "/rest/v1/vocabulary_items");
+  assert.equal(url.searchParams.get("id"), `eq.${WORD}`);
+  assert.equal(url.searchParams.get("user_id"), `eq.${USER}`);
+  assert.equal(url.searchParams.get("select"), "word,language");
+  assert.equal(headers(calls[0]).Authorization, "Bearer service-key");
+});
+
+test("another user's word or a deleted one is not found; a failed read says so", async () => {
+  for (const rows of [[], [{ word: " ", language: "es" }], [{ word: "hola" }]]) {
+    const { result } = await withFetch(() => Response.json(rows), () => readWord(config, USER, WORD));
+    assert.deepEqual(result, { found: false, failed: false }, JSON.stringify(rows));
+  }
+  const failed = await withFetch(
+    () => new Response("boom", { status: 500 }),
+    () => readWord(config, USER, WORD),
+  );
+  assert.deepEqual(failed.result, { found: false, failed: true });
+  const thrown = await withFetch(
+    () => {
+      throw new TypeError("network down");
+    },
+    () => readWord(config, USER, WORD),
+  );
+  assert.deepEqual(thrown.result, { found: false, failed: true });
 });

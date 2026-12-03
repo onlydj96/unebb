@@ -2,12 +2,12 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
+import { cleanWord } from "../_shared/listening.ts";
 import { strictSchemaProblems } from "../_shared/openai.ts";
 import { WORD_LEVEL_RULE } from "../_shared/word_level.ts";
 import {
   buildClassifyRequest,
   CLASSIFY_SYSTEM_PROMPT,
-  cleanWord,
   LEVELS_SCHEMA,
   levelsFrom,
   MAX_WORDS,

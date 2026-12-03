@@ -357,6 +357,29 @@
   "topicHealth": "Health",
   "topicHobbies": "Hobbies",
   "topicNews": "News",
+  "topicAuto": "Auto",
+  "listeningWordSource": "Every sentence holds one of your {words, plural, =1{1 word} other{{words} words}} from {decks, plural, =1{1 deck} other{{decks} decks}}",
+  "@listeningWordSource": {
+    "placeholders": {
+      "words": {
+        "type": "int"
+      },
+      "decks": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningNoWordsTitle": "Listening is built from your decks",
+  "listeningNoWordsMessage": "Add words to a deck first. Every sentence you hear will contain one of them.",
+  "listeningGoToDecks": "Go to decks",
+  "listeningNoWords": "Add words to a {language} deck to practise listening in {language}.",
+  "@listeningNoWords": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
   "listeningCustomTopic": "Or type your own topic",
   "listeningLength": "Sentences per session",
   "listeningSentences": "{count} sentences",

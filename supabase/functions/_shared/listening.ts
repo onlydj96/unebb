@@ -74,6 +74,15 @@ export function cleanString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+/** A saved word or phrase, never a paragraph: longer entries are cut. */
+export const MAX_WORD_LENGTH = 80;
+
+/** A learner's word as it goes into a prompt: whitespace collapsed, cut. */
+export function cleanWord(value: string): string {
+  const collapsed = value.replace(/\s+/g, " ").trim();
+  return Array.from(collapsed).slice(0, MAX_WORD_LENGTH).join("").trim();
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }

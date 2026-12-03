@@ -53,6 +53,21 @@ class SupabaseListeningRepository implements ListeningRepository {
   }
 
   @override
+  Future<List<String>> recentWordIds(String language, {int limit = 10}) async {
+    final rows = await _client
+        .from('listening_items')
+        .select('vocabulary_id')
+        .eq('user_id', _userId)
+        .eq('language', language)
+        .order('created_at', ascending: false)
+        .limit(limit);
+    return [
+      for (final row in rows)
+        if (row['vocabulary_id'] case final String id) id,
+    ];
+  }
+
+  @override
   Future<void> recordAttempt(ListeningAttempt attempt) async {
     await _client.rpc('record_listening_attempt', params: {
       'p_item_id': attempt.itemId,

@@ -1394,6 +1394,42 @@ abstract class AppLocalizations {
   /// **'News'**
   String get topicNews;
 
+  /// No description provided for @topicAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get topicAuto;
+
+  /// No description provided for @listeningWordSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Every sentence holds one of your {words, plural, =1{1 word} other{{words} words}} from {decks, plural, =1{1 deck} other{{decks} decks}}'**
+  String listeningWordSource(int words, int decks);
+
+  /// No description provided for @listeningNoWordsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening is built from your decks'**
+  String get listeningNoWordsTitle;
+
+  /// No description provided for @listeningNoWordsMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Add words to a deck first. Every sentence you hear will contain one of them.'**
+  String get listeningNoWordsMessage;
+
+  /// No description provided for @listeningGoToDecks.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to decks'**
+  String get listeningGoToDecks;
+
+  /// No description provided for @listeningNoWords.
+  ///
+  /// In en, this message translates to:
+  /// **'Add words to a {language} deck to practise listening in {language}.'**
+  String listeningNoWords(String language);
+
   /// No description provided for @listeningCustomTopic.
   ///
   /// In en, this message translates to:

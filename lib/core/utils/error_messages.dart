@@ -32,6 +32,10 @@ String friendlyErrorMessage(AppLocalizations l10n, Object error) {
       return l10n.aiContentMissing;
     case PracticeUnavailableException():
       return l10n.errorPracticeUnavailable;
+    case NoListeningWordsException(:final language):
+      return l10n.listeningNoWords(language);
+    case ListeningWordNotUsedException():
+      return l10n.errorAiUnavailable;
     case AuthException():
       return _authMessage(l10n, error);
     case TimeoutException():

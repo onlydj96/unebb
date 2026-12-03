@@ -733,6 +733,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get topicNews => 'News';
 
   @override
+  String get topicAuto => 'Auto';
+
+  @override
+  String listeningWordSource(int words, int decks) {
+    String _temp0 = intl.Intl.pluralLogic(
+      words,
+      locale: localeName,
+      other: '$words words',
+      one: '1 word',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      decks,
+      locale: localeName,
+      other: '$decks decks',
+      one: '1 deck',
+    );
+    return 'Every sentence holds one of your $_temp0 from $_temp1';
+  }
+
+  @override
+  String get listeningNoWordsTitle => 'Listening is built from your decks';
+
+  @override
+  String get listeningNoWordsMessage =>
+      'Add words to a deck first. Every sentence you hear will contain one of them.';
+
+  @override
+  String get listeningGoToDecks => 'Go to decks';
+
+  @override
+  String listeningNoWords(String language) {
+    return 'Add words to a $language deck to practise listening in $language.';
+  }
+
+  @override
   String get listeningCustomTopic => 'Or type your own topic';
 
   @override

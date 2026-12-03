@@ -698,6 +698,29 @@ class AppLocalizationsKo extends AppLocalizations {
   String get topicNews => '뉴스';
 
   @override
+  String get topicAuto => '자동';
+
+  @override
+  String listeningWordSource(int words, int decks) {
+    return '덱 $decks개의 단어 $words개 중 하나가 문장마다 들어가요';
+  }
+
+  @override
+  String get listeningNoWordsTitle => '듣기는 내 덱의 단어로 문장을 만들어요';
+
+  @override
+  String get listeningNoWordsMessage =>
+      '먼저 덱에 단어를 넣어 주세요. 들리는 문장마다 그중 하나가 들어가요.';
+
+  @override
+  String get listeningGoToDecks => '덱으로 가기';
+
+  @override
+  String listeningNoWords(String language) {
+    return '$language 덱에 단어를 넣으면 $language 듣기를 연습할 수 있어요.';
+  }
+
+  @override
   String get listeningCustomTopic => '직접 주제 입력';
 
   @override
