@@ -16,6 +16,33 @@ final wordLevelBackfillProvider = Provider<WordLevelBackfill>((ref) {
   return WordLevelBackfill(ref);
 });
 
+/// Every word has a level (docs/LISTENING.md, "Word level"). Watched by the
+/// signed-in home shell: once the learner's words are loaded, each word still
+/// without one — in a deck or not — is queued, once per account and app run.
+///
+/// Later additions are not queued here: a new word gets its level with its
+/// explanation, and the AI content notifier queues it when that leaves it
+/// without one (queuing it on insert would classify it twice).
+final wordLevelAutoTagProvider = Provider<void>((ref) {
+  final backfill = ref.watch(wordLevelBackfillProvider);
+  var queued = false;
+  ref.listen<AsyncValue<List<VocabularyItem>>>(
+    vocabularyNotifierProvider,
+    (_, next) {
+      final words = next.valueOrNull;
+      if (queued || words == null || ref.read(currentUserIdProvider) == null) {
+        return;
+      }
+      queued = true;
+      unawaited(backfill.ensure([
+        for (final word in words)
+          if (word.cefrBand == null) word,
+      ]));
+    },
+    fireImmediately: true,
+  );
+});
+
 /// Assigns levels to words that have none (classify-word-levels)
 /// (docs/LISTENING.md, "Word level").
 ///

@@ -527,6 +527,9 @@ class FakeAiExplanationService implements AiExplanationService {
   /// Pronunciation written by generated content (null keeps the current one).
   String? pronunciation;
 
+  /// Level written by generated content (null: the reply had none).
+  int? cefrBand;
+
   @override
   Future<VocabularyItem> generateExplanation({
     required String vocabularyId,
@@ -540,6 +543,7 @@ class FakeAiExplanationService implements AiExplanationService {
     final current = vocabRepo.items.firstWhere((v) => v.id == vocabularyId);
     final updated = current.copyWith(
       pronunciation: pronunciation ?? current.pronunciation,
+      cefrBand: cefrBand,
       // Like the Edge Function: a definition the learner wrote is kept.
       definition: current.definitionEdited
           ? current.definition

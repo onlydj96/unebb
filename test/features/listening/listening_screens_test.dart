@@ -206,26 +206,21 @@ void main() {
       expect(find.text('Start listening'), findsNothing);
     });
 
-    testWidgets('deck words without a level are sent to be tagged',
-        (tester) async {
+    testWidgets('the tab itself sends no word to be tagged', (tester) async {
+      // That happens at sign-in (wordLevelAutoTagProvider) and when a
+      // session starts.
       final levels = FakeWordLevelService();
       await tester.pumpWidget(await testApp(
         const ListeningHomeScreen(),
         overrides: _overrides(
           repository: FakeListeningRepository(),
           levels: levels,
-          words: [
-            vocab('a', deckId: 'es', language: 'Spanish'),
-            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 2),
-            vocab('c', language: 'Spanish'), // no deck: never used
-          ],
+          words: [vocab('a', deckId: 'es', language: 'Spanish')],
         ),
       ));
       await _settle(tester);
 
-      expect(levels.calls, [
-        ['a'],
-      ]);
+      expect(levels.calls, isEmpty);
     });
   });
 

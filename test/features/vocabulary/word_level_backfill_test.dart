@@ -11,23 +11,32 @@ import 'package:unebb/core/services/cache_service.dart';
 import 'package:unebb/data/repositories/providers.dart';
 import 'package:unebb/domain/models/vocabulary_item.dart';
 import 'package:unebb/features/auth/providers/auth_provider.dart';
+import 'package:unebb/features/auth/providers/profile_provider.dart';
+import 'package:unebb/features/vocabulary/providers/ai_content_provider.dart';
 import 'package:unebb/features/vocabulary/providers/vocabulary_providers.dart';
 import 'package:unebb/features/vocabulary/providers/word_level_backfill.dart';
 
 import '../../helpers/fakes.dart';
 
+/// [explain] sets up the explanation service (a level in its replies, a
+/// failure…).
 Future<ProviderContainer> _container(
   List<VocabularyItem> words,
-  FakeWordLevelService service,
-) async {
+  FakeWordLevelService service, {
+  void Function(FakeAiExplanationService explanation)? explain,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
+  final repository = FakeVocabularyRepository(words);
+  final explanation = FakeAiExplanationService(repository);
+  explain?.call(explanation);
   final container = ProviderContainer(overrides: [
     sharedPreferencesProvider.overrideWithValue(prefs),
     currentUserIdProvider.overrideWithValue(kTestUserId),
-    vocabularyRepositoryProvider
-        .overrideWithValue(FakeVocabularyRepository(words)),
+    vocabularyRepositoryProvider.overrideWithValue(repository),
     wordLevelServiceProvider.overrideWithValue(service),
+    aiExplanationServiceProvider.overrideWithValue(explanation),
+    profileProvider.overrideWith((ref) async => null),
   ]);
   addTearDown(container.dispose);
   container.listen(vocabularyNotifierProvider, (_, __) {});
@@ -157,6 +166,75 @@ void main() {
         ['a'],
         ['b', 'c'],
       ]);
+    });
+  });
+
+  group('every word gets a level', () {
+    test('at sign-in each word without one is queued once, deck or not',
+        () async {
+      final service = FakeWordLevelService();
+      final container = await _container([
+        vocab('a', deckId: 'd1'),
+        vocab('b'), // no deck
+        vocab('c', cefrBand: 2),
+      ], service);
+
+      container.read(wordLevelAutoTagProvider);
+      await pumpEventQueue();
+      expect(service.calls, [
+        ['a', 'b'],
+      ]);
+      expect(_bands(container), {'a': 3, 'b': 3, 'c': 2});
+
+      // Later changes to the list queue nothing more.
+      container.read(vocabularyNotifierProvider.notifier).applyLevels({'c': 4});
+      await pumpEventQueue();
+      expect(service.calls, hasLength(1));
+    });
+
+    test('a word explained without a level is tagged on its own', () async {
+      final service = FakeWordLevelService();
+      final word = vocab('w', definition: null);
+      final container = await _container([word], service);
+
+      await container.read(aiContentProvider.notifier).ensure(word);
+      await pumpEventQueue();
+      expect(service.calls, [
+        ['w'],
+      ]);
+      expect(_bands(container), {'w': 3});
+    });
+
+    test('a word explained with a level needs nothing more', () async {
+      final service = FakeWordLevelService();
+      final word = vocab('w', definition: null);
+      final container = await _container(
+        [word],
+        service,
+        explain: (explanation) => explanation.cefrBand = 2,
+      );
+
+      await container.read(aiContentProvider.notifier).ensure(word);
+      await pumpEventQueue();
+      expect(service.calls, isEmpty);
+      expect(_bands(container), {'w': 2});
+    });
+
+    test('a word whose explanation failed gets its level anyway', () async {
+      final service = FakeWordLevelService();
+      final word = vocab('w', definition: null);
+      final container = await _container(
+        [word],
+        service,
+        explain: (explanation) => explanation.error = Exception('AI down'),
+      );
+
+      await container.read(aiContentProvider.notifier).ensure(word);
+      await pumpEventQueue();
+      expect(service.calls, [
+        ['w'],
+      ]);
+      expect(_bands(container), {'w': 3});
     });
   });
 }

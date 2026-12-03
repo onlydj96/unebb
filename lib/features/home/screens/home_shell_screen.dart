@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:unebb/core/l10n/l10n.dart';
 import 'package:unebb/core/theme/app_colors.dart';
+import 'package:unebb/features/vocabulary/providers/word_level_backfill.dart';
 
 /// Shell screen with bottom navigation bar.
 /// Contains Dashboard, Decks, Listening and Settings tabs.
-class HomeShellScreen extends StatelessWidget {
+///
+/// Lives as long as a learner is signed in, so it also keeps every word
+/// supplied with a level ([wordLevelAutoTagProvider]).
+class HomeShellScreen extends ConsumerWidget {
   const HomeShellScreen({
     super.key,
     required this.navigationShell,
@@ -15,7 +20,8 @@ class HomeShellScreen extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(wordLevelAutoTagProvider);
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: DecoratedBox(

@@ -508,13 +508,19 @@ another language than its deck is left out). Languages are compared after
   without a band, in one `gpt-4o-mini` call (strict JSON; the words
   numbered and JSON-quoted as data), and writes one PATCH per band, never
   over a band set meanwhile.
-- `WordLevelBackfill` sends the words. The listening tab queues every deck
-  word without a band as it opens (one call of 50 at a time in the
-  background; each word once per app run). A session start does not wait
-  in that queue — with hundreds of deck words it takes over a minute: it
-  sends its own language's untagged words right away (`tagNow`: up to four
-  calls of 50 at a time; a word already in a call is waited for, not sent
-  again).
+- Every word has a band, in a deck or not:
+  - a new word gets it with its explanation; when that leaves it without
+    one (no valid band in the reply, or the explanation failed), the word
+    is queued right away (`AiContentNotifier`);
+  - at sign-in the home shell (`wordLevelAutoTagProvider`) queues every
+    word still without one, once per account and app run. Words added later
+    are not queued there: they are still being explained, and would be
+    classified twice.
+- `WordLevelBackfill` sends the queue one call of 50 at a time in the
+  background (each word once per app run). A session start does not wait
+  in that queue — with hundreds of words it takes over a minute: it sends
+  its own language's untagged words right away (`tagNow`: up to four calls
+  of 50 at a time; a word already in a call is waited for, not sent again).
 - The app never writes the band: it is left out of word updates.
 - NULL until tagged, and an untagged word never comes up. A session start
   waits up to 20 s (`ListeningWordSource.levelWait`) for its language's

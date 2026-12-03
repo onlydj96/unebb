@@ -234,6 +234,26 @@ tsc --strict (Edge Functions, Deno shim) → OK
 - `supabase functions deploy generate-explanation evaluate-answer generate-question`
 - Confirm the `evaluate-answer` model id (`gpt-5.6-luna`) exists for the account
 
+## Phase 23 — Every word gets a level (2026-12-03)
+
+Until now only the listening tab and a session start sent words without a
+level to `classify-word-levels`, and only deck words. Now every word has
+one (docs/LISTENING.md, "Word level"):
+
+- [x] New words: the explanation brings the level; when it does not (no
+      valid band in the reply, or the explanation failed) the word is
+      queued right away (`AiContentNotifier`)
+- [x] At sign-in the home shell watches `wordLevelAutoTagProvider`: every
+      word still without a level — in a deck or not — is queued once per
+      account and app run. The listening tab no longer queues words itself
+- [x] Production backfill: the 46 words left without a level (the lost last
+      call of Phase 22's first run, plus 2 words without a deck) were
+      classified by WORD_LEVEL_RULE and written where `cefr_band` was still
+      NULL — A1 27, A2 3, B1 1, B2 2, C1 12, C2 1. The local `.env` has no
+      OpenAI key, so not by the function's model; all 447 words have a
+      level now
+- [x] `flutter test` 356/356 (4 new)
+
 ## Phase 22 — Listening × decks: a deck word in every sentence (2026-12-03)
 
 Listening v2 (docs/LISTENING.md, "Deck words (v2)"): every sentence is

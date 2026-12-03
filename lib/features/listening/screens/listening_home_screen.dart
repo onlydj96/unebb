@@ -13,12 +13,10 @@ import 'package:unebb/core/theme/app_typography.dart';
 import 'package:unebb/data/repositories/providers.dart';
 import 'package:unebb/domain/models/listening_enums.dart';
 import 'package:unebb/domain/models/listening_profile.dart';
-import 'package:unebb/domain/models/vocabulary_item.dart';
 import 'package:unebb/features/decks/providers/deck_providers.dart';
 import 'package:unebb/features/listening/providers/listening_providers.dart';
 import 'package:unebb/features/listening/widgets/listening_labels.dart';
 import 'package:unebb/features/vocabulary/providers/vocabulary_providers.dart';
-import 'package:unebb/features/vocabulary/providers/word_level_backfill.dart';
 import 'package:unebb/shared/widgets/app_empty_state.dart';
 import 'package:unebb/shared/widgets/labels.dart';
 import 'package:unebb/shared/widgets/step_page.dart';
@@ -46,24 +44,8 @@ class _ListeningHomeScreenState extends ConsumerState<ListeningHomeScreen> {
   int _length = kListeningSessionLengths.first;
   CefrBand _startBand = CefrBand.a2;
 
-  @override
-  void initState() {
-    super.initState();
-    // Deck words without a level get one in the background: until then they
-    // cannot come up in a sentence (docs/LISTENING.md, "Word level").
-    ref.listenManual<AsyncValue<List<VocabularyItem>>>(
-      vocabularyNotifierProvider,
-      (_, next) {
-        final words = next.valueOrNull;
-        if (words == null) return;
-        unawaited(ref.read(wordLevelBackfillProvider).ensure([
-          for (final word in words)
-            if (word.deckId != null) word,
-        ]));
-      },
-      fireImmediately: true,
-    );
-  }
+  // Words without a level are tagged at sign-in (wordLevelAutoTagProvider),
+  // and a session start tags its language's words right away.
 
   @override
   void dispose() {
