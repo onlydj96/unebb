@@ -708,6 +708,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get topicAuto => '자동';
 
   @override
+  String listeningWordsStillLevelling(String language) {
+    return '$language 단어의 레벨을 아직 확인하고 있어요. 잠시 후 다시 시도해 주세요.';
+  }
+
+  @override
   String listeningNoWordsAtLevel(String language, String level) {
     return '$language 덱에 아직 $level 이하 단어가 없어요. 더 쉬운 단어를 넣으면 이 레벨에서 연습할 수 있어요.';
   }

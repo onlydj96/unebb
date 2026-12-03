@@ -334,6 +334,39 @@ void main() {
     });
 
     testWidgets(
+        'while words are still getting their levels it asks to try again',
+        (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningSessionScreen(
+          config: ListeningSessionConfig(
+            language: 'Spanish',
+            topic: 'travel',
+            length: 5,
+            startBand: CefrBand.a1,
+          ),
+        ),
+        overrides: _overrides(
+          repository: FakeListeningRepository(),
+          wordSource: FakeListeningWordSource({
+            'Spanish': const [
+              ListeningWord(vocabularyId: 'c1', word: 'c1', band: CefrBand.c1),
+              ListeningWord(vocabularyId: 'new', word: 'new'),
+            ],
+          }),
+        ),
+      ));
+      await _settle(tester);
+
+      expect(
+        find.text('Your Spanish words are still getting their levels. '
+            'Try again in a moment.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Back'), findsOneWidget);
+    });
+
+    testWidgets(
         'without a single word at the level the session says so, '
         'with no retry', (tester) async {
       final ai = FakeListeningAiService();

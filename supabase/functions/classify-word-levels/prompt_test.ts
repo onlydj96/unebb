@@ -12,6 +12,7 @@ import {
   levelsFrom,
   MAX_WORDS,
   parseClassifyRequest,
+  splitWords,
   type WordRow,
 } from "./prompt.ts";
 
@@ -98,4 +99,22 @@ test("the reply maps back to the words by number", () => {
 test("a reply without levels tags nothing", () => {
   assert.deepEqual(levelsFrom({}, words), []);
   assert.deepEqual(levelsFrom({ levels: "B1" }, words), []);
+});
+
+test("words that already have a level go back as they are", () => {
+  assert.deepEqual(
+    splitWords([
+      { id: ID_A, word: "deadline", language: "English", cefr_band: 3 },
+      { id: ID_B, word: "友達", language: "Japanese", cefr_band: null },
+      { id: ID_C, word: "friend", language: "English", cefr_band: 1 },
+    ]),
+    {
+      known: [
+        { vocabulary_id: ID_A, cefr_band: 3 },
+        { vocabulary_id: ID_C, cefr_band: 1 },
+      ],
+      untagged: [{ id: ID_B, word: "友達", language: "Japanese" }],
+    },
+  );
+  assert.deepEqual(splitWords([]), { known: [], untagged: [] });
 });

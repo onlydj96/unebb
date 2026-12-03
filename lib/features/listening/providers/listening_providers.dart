@@ -84,9 +84,10 @@ class ListeningWordSource {
         if (word.cefrBand == null) word,
     ];
     if (untagged.isNotEmpty) {
+      // Right away, not behind the other languages' words in the queue.
       await _ref
           .read(wordLevelBackfillProvider)
-          .ensure(untagged)
+          .tagNow(untagged)
           .timeout(levelWait, onTimeout: () {});
       // The levels were applied to the vocabulary list.
       words = _ref.read(vocabularyNotifierProvider).valueOrNull ?? words;
@@ -409,10 +410,7 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
     final eligible = _picker.eligible(pool, level);
     if (eligible.isEmpty) {
       _fail(
-        NoListeningWordsException(
-          language: _config.language,
-          level: pool.isEmpty ? null : level.label,
-        ),
+        _noWords(pool, level),
         StackTrace.current,
         retry: () => start(config),
       );
@@ -431,6 +429,17 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
       startDisplayBand: displayBand,
     ));
     await _showItem(epoch, index: 0, pending: null);
+  }
+
+  /// Why no deck word can come up at [level]: none in the language, some
+  /// still without a level (another try in a moment may work), or none at or
+  /// below [level].
+  NoListeningWordsException _noWords(List<ListeningWord> pool, CefrBand level) {
+    return NoListeningWordsException(
+      language: _config.language,
+      level: pool.isEmpty ? null : level.label,
+      stillLevelling: pool.any((word) => word.band == null),
+    );
   }
 
   /// Recently heard words only lower their odds: without them every word is
@@ -503,10 +512,7 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
     final eligible = _picker.eligible(pool, level);
     if (eligible.isEmpty) {
       _fail(
-        NoListeningWordsException(
-          language: _config.language,
-          level: pool.isEmpty ? null : level.label,
-        ),
+        _noWords(pool, level),
         StackTrace.current,
         retry: () => resume(progress),
       );

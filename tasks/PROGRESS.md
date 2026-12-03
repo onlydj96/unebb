@@ -310,6 +310,29 @@ OpenAI calls were made), the tab and the underline on a device.
       ran Phase 20's version, which main alone would have undone. All three
       verify JWTs; anonymous calls get 401
 
+### Fix: the first session after the update found no word (2026-12-03)
+
+Reported from a device: "No deck words in Spanish for listening". Production
+data (read-only): all 119 Spanish deck words tagged (A1 5, A2 48, B1 41,
+B2 24, C 1), Spanish listening level A1. The tab had queued all 444 deck
+words of three languages, tagged one call of 50 after another (11:43:47 →
+11:44:58); the session waited 20 s in that queue, before the five A1 words
+had their level, and said "add easier words" without a retry. (The last
+call of that run, 44 old English and Japanese words, never came back; they
+are retried on the next app run.)
+
+- [x] `WordLevelBackfill.tagNow`: a session start sends its own language's
+      untagged words right away, up to four calls of 50 in parallel; a word
+      already in a call is waited for, and the queue skips words already
+      sent
+- [x] `classify-word-levels` also returns the bands the requested words
+      already had, so an app whose copy of the words is behind learns them
+- [x] Words still without a level → `NoListeningWordsException
+      (stillLevelling)`: "Your … words are still getting their levels. Try
+      again in a moment." with Retry
+- [x] `flutter test` 352/352 (5 new), `deno test` 114 passed (1 new),
+      check / lint clean
+
 ### Follow-ups
 - Spot-check the AI word levels per language (Japanese and Chinese
   especially): they now decide when a word may come up

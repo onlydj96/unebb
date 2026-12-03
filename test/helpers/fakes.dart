@@ -562,9 +562,14 @@ class FakeWordLevelService implements WordLevelService {
   /// When set, every call throws this.
   Object? error;
 
+  /// When set, calls are answered only once it completes (slow requests).
+  Completer<void>? gate;
+
   @override
   Future<Map<String, int>> classify(List<String> vocabularyIds) async {
     calls.add([...vocabularyIds]);
+    final held = gate;
+    if (held != null) await held.future;
     final failure = error;
     if (failure != null) throw failure;
     return {for (final id in vocabularyIds) id: levels[id] ?? defaultBand};

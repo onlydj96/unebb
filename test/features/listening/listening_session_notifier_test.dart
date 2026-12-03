@@ -499,7 +499,6 @@ void main() {
       final env = _Env(pools: {
         'Spanish': const [
           ListeningWord(vocabularyId: 'c1', word: 'c1', band: CefrBand.c1),
-          ListeningWord(vocabularyId: 'new', word: 'new'),
         ],
       });
       await env.start(startBand: CefrBand.a2);
@@ -510,7 +509,26 @@ void main() {
         env.state.error,
         isA<NoListeningWordsException>()
             .having((e) => e.language, 'language', 'Spanish')
-            .having((e) => e.level, 'level', 'A2'),
+            .having((e) => e.level, 'level', 'A2')
+            .having((e) => e.stillLevelling, 'stillLevelling', isFalse),
+      );
+    });
+
+    test('words still without a level stop it as worth another try', () async {
+      // The words at the level may be among those not tagged yet.
+      final env = _Env(pools: {
+        'Spanish': const [
+          ListeningWord(vocabularyId: 'c1', word: 'c1', band: CefrBand.c1),
+          ListeningWord(vocabularyId: 'new', word: 'new'),
+        ],
+      });
+      await env.start(startBand: CefrBand.a2);
+
+      expect(env.ai.generated, isEmpty);
+      expect(
+        env.state.error,
+        isA<NoListeningWordsException>()
+            .having((e) => e.stillLevelling, 'stillLevelling', isTrue),
       );
     });
 

@@ -217,21 +217,23 @@ class _ListeningSessionScreenState extends ConsumerState<ListeningSessionScreen>
                 title: state.error == null
                     ? l10n.errorGeneric
                     : friendlyErrorMessage(l10n, state.error!),
-                // No word at the learner's level: trying again cannot help.
-                actions: state.error is NoListeningWordsException
-                    ? [
-                        FilledButton(onPressed: _close, child: Text(l10n.back)),
-                      ]
-                    : [
-                        FilledButton(
-                          onPressed: _notifier.retry,
-                          child: Text(l10n.retry),
-                        ),
-                        OutlinedButton(
-                          onPressed: _close,
-                          child: Text(l10n.back),
-                        ),
-                      ],
+                // No word at the learner's level: trying again cannot help
+                // (it can while words are still getting their levels).
+                actions: switch (state.error) {
+                  NoListeningWordsException(stillLevelling: false) => [
+                      FilledButton(onPressed: _close, child: Text(l10n.back)),
+                    ],
+                  _ => [
+                      FilledButton(
+                        onPressed: _notifier.retry,
+                        child: Text(l10n.retry),
+                      ),
+                      OutlinedButton(
+                        onPressed: _close,
+                        child: Text(l10n.back),
+                      ),
+                    ],
+                },
               ),
             _ => const BusyView(),
           },

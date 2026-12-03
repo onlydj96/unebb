@@ -57,12 +57,20 @@ class ListeningWordNotUsedException extends AppException {
 
 /// Listening has no deck word to build a sentence around in [language]: no
 /// word at all, or — with [level] ("B1") — none at or below that level.
+/// With [stillLevelling] some of the words have no level yet, so trying again
+/// in a moment may well work.
 class NoListeningWordsException extends AppException {
-  const NoListeningWordsException({required this.language, this.level})
-      : super('No deck words in $language for listening');
+  const NoListeningWordsException({
+    required this.language,
+    this.level,
+    this.stillLevelling = false,
+  }) : super('No deck words in $language for listening'
+            '${level == null ? '' : ' at $level or below'}'
+            '${stillLevelling ? ' (levels still being checked)' : ''}');
 
   final String language;
   final String? level;
+  final bool stillLevelling;
 }
 
 /// Postgres SQLSTATE helpers for errors surfaced by PostgREST.

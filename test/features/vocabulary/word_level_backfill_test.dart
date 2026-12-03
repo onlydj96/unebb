@@ -1,6 +1,8 @@
 // Word levels (docs/LISTENING.md, "Word level"): the model field and the
 // background tagging of words that have none.
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -101,5 +103,60 @@ void main() {
         .applyLevels({'gone': 2, 'a': 6});
 
     expect(_bands(container), {'a': 6});
+  });
+
+  group('tagging now (a session start)', () {
+    test('sends every batch at once instead of one after another', () async {
+      final service = FakeWordLevelService()..gate = Completer<void>();
+      final words = [for (var i = 0; i < 120; i++) vocab('w$i')];
+      final container = await _container(words, service);
+
+      final done = container.read(wordLevelBackfillProvider).tagNow(words);
+      await pumpEventQueue();
+      // All three batches are out before the first one is answered.
+      expect(service.calls.map((batch) => batch.length), [50, 50, 20]);
+
+      service.gate!.complete();
+      await done;
+      expect(_bands(container).values.every((band) => band == 3), isTrue);
+    });
+
+    test('waits for a word the queue is already tagging, without resending',
+        () async {
+      final service = FakeWordLevelService()..gate = Completer<void>();
+      final words = [vocab('a'), vocab('b'), vocab('c')];
+      final container = await _container(words, service);
+      final backfill = container.read(wordLevelBackfillProvider);
+
+      unawaited(backfill.ensure(words.take(2)));
+      await pumpEventQueue();
+      final done = backfill.tagNow(words);
+      await pumpEventQueue();
+      expect(service.calls, [
+        ['a', 'b'],
+        ['c'],
+      ]);
+
+      service.gate!.complete();
+      await done;
+      expect(_bands(container), {'a': 3, 'b': 3, 'c': 3});
+    });
+
+    test('the queue skips words already sent, and a word goes at most once',
+        () async {
+      final service = FakeWordLevelService()..error = Exception('offline');
+      final words = [vocab('a'), vocab('b'), vocab('c')];
+      final container = await _container(words, service);
+      final backfill = container.read(wordLevelBackfillProvider);
+
+      await backfill.tagNow(words.take(1));
+      await backfill.tagNow(words.take(1)); // not sent again this app run
+      service.error = null;
+      await backfill.ensure(words); // 'a' was sent already
+      expect(service.calls, [
+        ['a'],
+        ['b', 'c'],
+      ]);
+    });
   });
 }

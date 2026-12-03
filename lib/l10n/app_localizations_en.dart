@@ -743,6 +743,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get topicAuto => 'Auto';
 
   @override
+  String listeningWordsStillLevelling(String language) {
+    return 'Your $language words are still getting their levels. Try again in a moment.';
+  }
+
+  @override
   String listeningNoWordsAtLevel(String language, String level) {
     return 'None of your $language words is at $level or below yet. Add easier words to practise at this level.';
   }

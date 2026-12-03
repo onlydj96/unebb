@@ -4,25 +4,32 @@
 // scoped to the caller's user_id.
 
 import { type ServiceConfig, serviceHeaders } from "../_shared/service.ts";
-import type { WordLevel, WordRow } from "./prompt.ts";
+import type { StoredWord, WordLevel } from "./prompt.ts";
 
-function isWordRow(value: unknown): value is WordRow {
-  const row = value as Partial<WordRow> | null;
+function isWordRow(value: unknown): value is StoredWord {
+  const row = value as Partial<StoredWord> | null;
   return typeof row?.id === "string" && typeof row.word === "string" &&
     row.word.trim().length > 0 && typeof row.language === "string";
 }
 
+/** 1–6, or null for anything else (no level yet). */
+function storedBand(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 6
+    ? value
+    : null;
+}
+
 /**
- * The caller's words among [ids] that have no level yet, or null when the
- * read fails.
+ * The caller's words among [ids] with their level (null = none yet), or
+ * null when the read fails.
  */
-export async function untaggedWords(
+export async function readWords(
   config: ServiceConfig,
   userId: string,
   ids: string[],
-): Promise<WordRow[] | null> {
-  const query = `id=in.(${ids.join(",")})&user_id=eq.${userId}&cefr_band=is.null` +
-    "&select=id,word,language";
+): Promise<StoredWord[] | null> {
+  const query = `id=in.(${ids.join(",")})&user_id=eq.${userId}` +
+    "&select=id,word,language,cefr_band";
   try {
     const res = await fetch(`${config.url}/rest/v1/vocabulary_items?${query}`, {
       headers: serviceHeaders(config),
@@ -33,7 +40,12 @@ export async function untaggedWords(
     }
     const rows = await res.json();
     return Array.isArray(rows)
-      ? rows.filter(isWordRow).map(({ id, word, language }) => ({ id, word, language }))
+      ? rows.filter(isWordRow).map(({ id, word, language, cefr_band }) => ({
+        id,
+        word,
+        language,
+        cefr_band: storedBand(cefr_band),
+      }))
       : null;
   } catch (error) {
     console.error("Word read failed:", error);

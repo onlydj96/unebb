@@ -27,6 +27,26 @@ export interface WordLevel {
   cefr_band: number; // 1–6 = A1–C2
 }
 
+/** A requested word as stored: with its level, or null before it has one. */
+export interface StoredWord extends WordRow {
+  cefr_band: number | null;
+}
+
+/**
+ * The requested words that already have a level — sent back as they are, so
+ * an app whose copy of the words is behind learns them too — and those
+ * still to be classified.
+ */
+export function splitWords(rows: StoredWord[]): { known: WordLevel[]; untagged: WordRow[] } {
+  const known: WordLevel[] = [];
+  const untagged: WordRow[] = [];
+  for (const { id, word, language, cefr_band } of rows) {
+    if (cefr_band === null) untagged.push({ id, word, language });
+    else known.push({ vocabulary_id: id, cefr_band });
+  }
+  return { known, untagged };
+}
+
 /** The ids to tag: 1–MAX_WORDS UUIDs, duplicates removed. */
 export function parseClassifyRequest(body: unknown): Parsed<string[]> {
   if (!isRecord(body)) return { ok: false, error: "Body must be a JSON object" };

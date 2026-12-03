@@ -360,6 +360,14 @@
   "topicHobbies": "Hobbies",
   "topicNews": "News",
   "topicAuto": "Auto",
+  "listeningWordsStillLevelling": "Your {language} words are still getting their levels. Try again in a moment.",
+  "@listeningWordsStillLevelling": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
   "listeningNoWordsAtLevel": "None of your {language} words is at {level} or below yet. Add easier words to practise at this level.",
   "@listeningNoWordsAtLevel": {
     "placeholders": {

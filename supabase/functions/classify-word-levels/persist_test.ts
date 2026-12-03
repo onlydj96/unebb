@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import type { ServiceConfig } from "../_shared/service.ts";
-import { untaggedWords, writeLevels } from "./persist.ts";
+import { readWords, writeLevels } from "./persist.ts";
 
 const config: ServiceConfig = { url: "https://project.supabase.co", key: "service-key" };
 const USER = "8f14e45f-ceea-467e-a8d6-8b0a2f0c9d11";
@@ -36,37 +36,44 @@ async function withFetch<T>(
 
 const headers = (call: Call) => call.init?.headers as Record<string, string>;
 
-test("only the caller's words without a level are read", async () => {
+test("the caller's requested words are read with their level", async () => {
   const { result, calls } = await withFetch(
     () =>
       Response.json([
-        { id: ID_A, word: "deadline", language: "English" },
-        { id: ID_B, word: "  ", language: "English" }, // nothing to classify
-        { id: ID_C, word: "友達" }, // no language
+        { id: ID_A, word: "deadline", language: "English", cefr_band: null },
+        { id: ID_B, word: "friend", language: "English", cefr_band: 1 },
+        { id: ID_C, word: "  ", language: "English", cefr_band: null }, // nothing to classify
+        { id: ID_C, word: "友達", cefr_band: 2 }, // no language
+        { id: ID_C, word: "odd", language: "English", cefr_band: 9 }, // not a band
       ]),
-    () => untaggedWords(config, USER, [ID_A, ID_B, ID_C]),
+    () => readWords(config, USER, [ID_A, ID_B, ID_C]),
   );
-  assert.deepEqual(result, [{ id: ID_A, word: "deadline", language: "English" }]);
+  assert.deepEqual(result, [
+    { id: ID_A, word: "deadline", language: "English", cefr_band: null },
+    { id: ID_B, word: "friend", language: "English", cefr_band: 1 },
+    { id: ID_C, word: "odd", language: "English", cefr_band: null },
+  ]);
   const url = new URL(calls[0].url);
   assert.equal(url.pathname, "/rest/v1/vocabulary_items");
   assert.equal(url.searchParams.get("id"), `in.(${ID_A},${ID_B},${ID_C})`);
   assert.equal(url.searchParams.get("user_id"), `eq.${USER}`);
-  assert.equal(url.searchParams.get("cefr_band"), "is.null");
-  assert.equal(url.searchParams.get("select"), "id,word,language");
+  // Every requested word, tagged or not: tagged ones go back to the app.
+  assert.equal(url.searchParams.get("cefr_band"), null);
+  assert.equal(url.searchParams.get("select"), "id,word,language,cefr_band");
   assert.equal(headers(calls[0]).Authorization, "Bearer service-key");
 });
 
 test("a failed read is reported, not mistaken for 'nothing to tag'", async () => {
   const failed = await withFetch(
     () => new Response("boom", { status: 500 }),
-    () => untaggedWords(config, USER, [ID_A]),
+    () => readWords(config, USER, [ID_A]),
   );
   assert.equal(failed.result, null);
   const thrown = await withFetch(
     () => {
       throw new TypeError("network down");
     },
-    () => untaggedWords(config, USER, [ID_A]),
+    () => readWords(config, USER, [ID_A]),
   );
   assert.equal(thrown.result, null);
 });

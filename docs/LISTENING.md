@@ -502,16 +502,25 @@ another language than its deck is left out). Languages are compared after
 - Words without a band (saved before bands existed, or whose explanation
   failed) are tagged by the `classify-word-levels` Edge Function: request
   `{ "vocabulary_ids": [uuid, …] }` (1–50 of the caller's words), response
-  `{ "levels": [{ "vocabulary_id", "cefr_band" }] }` with the bands
-  written. It reads only the caller's untagged words, classifies them in
-  one `gpt-4o-mini` call (strict JSON; the words numbered and JSON-quoted
-  as data) and writes one PATCH per band, never over a band set meanwhile.
-  The listening tab sends untagged deck words in the background
-  (`WordLevelBackfill`: 50 per call, each word once per app run).
+  `{ "levels": [{ "vocabulary_id", "cefr_band" }] }`: the bands the
+  requested words already had — so an app whose copy of the words is behind
+  learns them too — and those written now. It classifies only the words
+  without a band, in one `gpt-4o-mini` call (strict JSON; the words
+  numbered and JSON-quoted as data), and writes one PATCH per band, never
+  over a band set meanwhile.
+- `WordLevelBackfill` sends the words. The listening tab queues every deck
+  word without a band as it opens (one call of 50 at a time in the
+  background; each word once per app run). A session start does not wait
+  in that queue — with hundreds of deck words it takes over a minute: it
+  sends its own language's untagged words right away (`tagNow`: up to four
+  calls of 50 at a time; a word already in a call is waited for, not sent
+  again).
 - The app never writes the band: it is left out of word updates.
 - NULL until tagged, and an untagged word never comes up. A session start
   waits up to 20 s (`ListeningWordSource.levelWait`) for its language's
-  untagged words to be tagged; any left over stay out of that session.
+  words to be tagged; any left over stay out of that session. When that
+  leaves no word at the level, the session says the levels are still being
+  checked and offers a retry (not the "add easier words" message).
 - The band decides which words may come up, so a wrong tag lets a word in
   too early or keeps it out too long. It is not shown in the app yet.
 
@@ -668,7 +677,7 @@ intact: `vocabulary_id` becomes NULL and `target.word` keeps the text.
 |---|---|
 | No deck with a usable word | Empty state; nothing to start |
 | Words in the language, but none at or below the learner's level | The session says so and offers only Back; a higher start band (first time) or easier words make it possible. A word above the level is never used instead |
-| Words whose level is not known yet | Not used; a session start waits up to 20 s for them to be tagged |
+| Words whose level is not known yet | Not used; a session start tags them right away and waits up to 20 s. If that leaves no word at the level: "Your Spanish words are still getting their levels. Try again in a moment." with Retry |
 | Fewer words than sentences in the session | The session runs; words repeat once every word has been used |
 | Only never-reviewed words | Used normally (all are at × ½, so their relative odds do not change) |
 | A word saved in another language than its deck, or a word without a deck | Not used |

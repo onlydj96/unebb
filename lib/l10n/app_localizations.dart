@@ -1412,6 +1412,12 @@ abstract class AppLocalizations {
   /// **'Auto'**
   String get topicAuto;
 
+  /// No description provided for @listeningWordsStillLevelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Your {language} words are still getting their levels. Try again in a moment.'**
+  String listeningWordsStillLevelling(String language);
+
   /// No description provided for @listeningNoWordsAtLevel.
   ///
   /// In en, this message translates to:
