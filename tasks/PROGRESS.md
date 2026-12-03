@@ -234,6 +234,65 @@ tsc --strict (Edge Functions, Deno shim) → OK
 - `supabase functions deploy generate-explanation evaluate-answer generate-question`
 - Confirm the `evaluate-answer` model id (`gpt-5.6-luna`) exists for the account
 
+## Phase 20 — Listening × decks: a deck word in every sentence (2026-12-03)
+
+Listening v2 (docs/LISTENING.md, "Deck words (v2)"): every sentence is
+built around one of the learner's deck words, and the listening tab offers
+only the languages of the learner's decks. Word study and listening meet
+only in what is heard: no word practice inside listening, and listening
+still never writes `memory_states`. Decisions: BACKLOG DECISION-13 … 15.
+
+- [x] Word level: `vocabulary_items.cefr_band` (1–6 = A1–C2, migration
+      `20261203000001`); `generate-explanation` assigns it with the
+      explanation (shared `WORD_LEVEL_RULE`); new Edge Function
+      `classify-word-levels` tags up to 50 untagged words per call;
+      `WordLevelBackfill` sends untagged deck words from the listening tab
+      in the background; the client never writes the band
+- [x] Domain (pure Dart, unit-tested): `ListeningWordPicker` — languages
+      offered, word pool, tickets = level fit × study recency × recently
+      heard, weighted draw (unused words first, then every word in turn,
+      never twice in a row)
+- [x] `generate-listening-item`: optional `vocabulary_id` (the caller's own
+      word; 404 / 400 otherwise); static prompt rules for the learner's
+      word; `target_form` / `target_display_form` located in the text; the
+      retry also asks for a missing word and keeps the reply that has it;
+      still missing → 422. `listening_items.vocabulary_id` (on delete set
+      null, partial index) and `target` (migration `20261203000002`)
+- [x] App: the session reads the pool and the words of the last 10 items,
+      picks a word per item (the first and each prefetch), tries one other
+      word after a 422, stops with `NoListeningWordsException` without
+      words; the result underlines the word. Listening tab: language chips
+      from the decks (the last language first), empty state with a way to
+      the decks, "Sentences are built from your N words in M decks", Auto
+      topic first
+- [x] Strings (en/ko): topicAuto, listeningWordSource, listeningNoWords*,
+      listeningGoToDecks
+
+### Verification (2026-12-03)
+
+```
+dart format --set-exit-if-changed lib test → 0 changed
+flutter analyze        → No issues found
+flutter test           → 313/313 passed (30 new: 14 word picker, 6 session,
+                         4 listening tab, 5 word levels, 1 model)
+deno check / lint      → clean (39 files)
+deno test --allow-env supabase/functions → 113 passed (27 new)
+migrations             → all 19 applied to a throwaway supabase/postgres
+                         17.12 container (storage schema stubbed), the two
+                         new ones twice; cefr_band 7 rejected; deleting a
+                         word keeps its item (vocabulary_id NULL, target kept)
+```
+
+Not verified: the three changed or new prompts against the models (no
+OpenAI calls were made), the tab and the underline on a device.
+
+### Follow-ups (need project access)
+- `supabase db push` (migrations `20261203000001`, `20261203000002`)
+- `supabase functions deploy generate-explanation classify-word-levels generate-listening-item`
+- Try sessions with real deck words per language: hard words at low
+  levels, Japanese conjugations, long phrases; spot-check the AI word levels
+  (Japanese and Chinese especially)
+
 ## Phase 19 — Listening practice (2026-11-30)
 
 The second learning feature (docs/LISTENING.md): pick a language and a

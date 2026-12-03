@@ -6,11 +6,13 @@ writes what they understood — in their native language or in the target
 language — and gets partial credit for each piece of meaning they caught.
 The level adapts after every answer.
 
-> **Status (2026-12-03).** The sections up to "App" describe v1, implemented
-> on 2026-11-30. **v2 — deck words** (every sentence is built around one of
+> **Status (2026-12-03).** The sections up to "App" describe v1
+> (2026-11-30). **v2 — deck words** (every sentence is built around one of
 > the learner's deck words; only the languages of the learner's decks are
-> offered) is specified in "Deck words (v2)" below and is **not implemented
-> yet**. That section states each v1 behaviour it changes.
+> offered) is described in "Deck words (v2)" below, which states each v1
+> behaviour it changes. Both are implemented; v2 still needs its two
+> migrations and three Edge Functions deployed (tasks/PROGRESS.md,
+> Phase 20).
 
 The split of responsibilities follows docs/AI_EVALUATION.md:
 
@@ -405,8 +407,8 @@ memory are different skills, and mixing them would corrupt SM-2 scheduling.
 
 ## Deck words (v2)
 
-**Specified 2026-12-03 — not implemented yet.** Decisions: BACKLOG
-DECISION-13 … 15.
+**Implemented 2026-12-03** (tasks/PROGRESS.md, Phase 20). Decisions:
+BACKLOG DECISION-13 … 15.
 
 Listening is built from the learner's decks. Only the languages of the
 learner's decks are offered, and every sentence contains one of the
@@ -479,8 +481,19 @@ another language than its deck is left out). Languages are compared after
   word's band and an item's band therefore compare directly.
 - `generate-explanation` assigns it as one more field of its structured
   output, so the learner has nothing to do. It is reassigned whenever the
-  explanation is regenerated (spelling or language edited). Existing words
-  are tagged once by a batch backfill (word and language only).
+  explanation is regenerated (spelling or language edited). Both paths use
+  one rule (`WORD_LEVEL_RULE`, `_shared/word_level.ts`), anchored on the
+  generator's band guide (~800 / 1,500 / 3,000 / 5,000 most common words …).
+- Words without a band (saved before bands existed, or whose explanation
+  failed) are tagged by the `classify-word-levels` Edge Function: request
+  `{ "vocabulary_ids": [uuid, …] }` (1–50 of the caller's words), response
+  `{ "levels": [{ "vocabulary_id", "cefr_band" }] }` with the bands
+  written. It reads only the caller's untagged words, classifies them in
+  one `gpt-4o-mini` call (strict JSON; the words numbered and JSON-quoted
+  as data) and writes one PATCH per band, never over a band set meanwhile.
+  The listening tab sends untagged deck words in the background
+  (`WordLevelBackfill`: 50 per call, each word once per app run).
+- The app never writes the band: it is left out of word updates.
 - NULL until tagged; the picker then counts the word as one band above the
   item.
 - It is only a weight: an off-by-one tag changes how often a word comes up,
@@ -493,9 +506,9 @@ probability proportional to its tickets. Always taking the top score would
 replay the same few words; the lottery lets every word come up now and then.
 
 ```text
-candidates  the pool minus the words already used in this session
-            (once every pool word has been used, the exclusion is lifted,
-            except for the previous item's word while the pool has 2+ words)
+candidates  the words used least so far in this session (unused words
+            first, then every word in turn), never the previous item's word
+            while the pool has 2+ words
 
 tickets(w) = fit(w) × study(w) × heard(w)
 
@@ -556,7 +569,7 @@ Request, one new field:
 
 - The function reads the word from the caller's own `vocabulary_items` row:
   404 when the row is not the caller's, 400 when its language is not
-  `language`.
+  `language`, 500 when the read fails.
 - When the field is absent, the function behaves as in v1 (no deck word).
   This is kept only so an older app build still works; the v2 app always
   sends it.
@@ -576,13 +589,17 @@ Response, one new field:
   `display_form` is the same words in `display_text` (equal to `form`
   outside Japanese). The app underlines the first occurrence of
   `display_form`.
-- The item is usable only when `form` occurs in `text` and `display_form`
-  in `display_text`. Otherwise the one retry (shared with the length check)
-  says what is missing. If the word is still missing after it, the function
-  returns **422** "Target word not used": a sentence without the word is
-  never served. Length stays best-effort as in v1. The function does not
-  check that `form` is a correct inflection of the word, because irregular
-  forms (go → went) cannot be checked deterministically.
+- The item is usable only when `form` occurs in `text` (ignoring case; the
+  text's own spelling is kept). `display_form` is looked up in
+  `display_text`, then `form` itself; when neither is there it is "" and
+  nothing is underlined — a cosmetic loss, never a reason to reject the
+  item. A missing word is one more thing the one retry (shared with the
+  length check) asks for, and the reply that carries the word is kept. If
+  no reply carries it, the function returns **422** "Target word not used":
+  a sentence without the word is never served. Length stays best-effort as
+  in v1. The function does not check that `form` is a correct inflection
+  of the word, because irregular forms (go → went) cannot be checked
+  deterministically.
 - On a 422 the app picks another word (the failed one excluded) and asks
   once more; a second failure shows the usual error view.
 
@@ -600,12 +617,18 @@ intact: `vocabulary_id` becomes NULL and `target.word` keeps the text.
 ### App changes
 
 - Listening tab: language chips from the decks with the selection rules
-  above, the empty state, a line "{n} {language} decks · {m} words", and
-  topic chips with Auto first.
-- Session: a word is picked for every item (the first and each prefetch)
-  and sent with the request; on a 422 the app picks once more.
-- Result: the deck word is underlined in the original. The rest of the
-  result, the session summary and the level update stay as in v1.
+  above (`ListeningRepository.lastLanguage` gives the last answer's
+  language), the empty state, the line "Sentences are built from your N
+  words in M decks", and topic chips with Auto first.
+- Session: at the start the pool (`ListeningWordSource`: vocabulary, memory
+  states and decks, synced like a review session) and the recently heard
+  words (`recentWordIds`) are read; no word in the language →
+  `NoListeningWordsException` (error view with retry). A word is picked for
+  every item (the first and each prefetch) and sent with the request; on a
+  422 (`ListeningWordNotUsedException`) one other word is tried.
+- Result: the deck word is underlined in the original (`display_form`, or
+  `form` when there is no display text). The rest of the result, the
+  session summary and the level update stay as in v1.
 
 ### Edge cases
 

@@ -17,12 +17,12 @@ Fields:
 - synonyms (nullable — AI generated, list)
 - collocations (nullable — AI generated, list)
 - commonMistakes (nullable — AI generated, list)
-- cefrBand (nullable — AI generated, 1–6 = A1–C2; planned for listening v2,
-  docs/LISTENING.md)
+- cefrBand (nullable — AI generated, 1–6 = A1–C2; weights which deck words
+  listening sentences use, docs/LISTENING.md)
 - createdAt
 - updatedAt
 
-Note: User provides `word` and `language` only. All other fields are populated by the `generate-explanation` Edge Function.
+Note: User provides `word` and `language` only. All other fields are populated by the `generate-explanation` Edge Function (`cefrBand` of older words by `classify-word-levels`).
 
 ## MemoryState
 

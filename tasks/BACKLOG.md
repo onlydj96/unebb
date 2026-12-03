@@ -268,7 +268,8 @@ Compression and a retention policy are follow-ups (see below).
 
 ## Listening × Decks — Decisions (2026-12-03)
 
-See docs/LISTENING.md, "Deck words (v2)". Specified, not implemented yet.
+See docs/LISTENING.md, "Deck words (v2)". Implemented 2026-12-03
+(tasks/PROGRESS.md, Phase 20).
 
 ### [DECISION-13] Listening is built from the learner's decks
 
@@ -304,8 +305,9 @@ It is only a weight for the word picker, so an off-by-one tag does no harm.
 
 **RESOLVED 2026-12-03** — A weighted lottery in the pure domain service
 `ListeningWordPicker`. Tickets = level fit (3 / 2 / 1) × study recency (×2
-when reviewed within 7 days, ×1 earlier, ×½ never) × recently heard (×½),
-with no repeat within a session. Recently studied words come up soon, and
+when reviewed within 7 days, ×1 earlier, ×½ never) × recently heard (×½);
+unused words first, then every word in turn, never twice in a row.
+Recently studied words come up soon, and
 harder words come up as the listening level rises. The constants are first
 estimates.
 

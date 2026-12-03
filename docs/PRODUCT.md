@@ -114,7 +114,7 @@ faster).
 The listening level is kept apart from word memory: it never changes a
 word's review schedule. Full specification: docs/LISTENING.md.
 
-**Deck words (v2, specified 2026-12-03, not implemented yet).** Listening
+**Deck words (v2, 2026-12-03).** Listening
 is built from the learner's own decks. Only the languages of their decks
 are offered, and every sentence contains one of their words. Words studied
 this week come up first, and harder ones come up as the listening level
