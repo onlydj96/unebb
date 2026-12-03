@@ -12,6 +12,33 @@ import 'package:unebb/domain/models/listening_item.dart';
 import 'package:unebb/domain/models/listening_profile.dart';
 import 'package:unebb/domain/models/listening_spec.dart';
 import 'package:unebb/domain/repositories/listening_repository.dart';
+import 'package:unebb/domain/services/listening_word_picker.dart';
+import 'package:unebb/features/listening/providers/listening_providers.dart';
+
+/// [count] Spanish deck words, w1 … wN, at A2.
+List<ListeningWord> spanishWords([int count = 3]) => [
+      for (var i = 1; i <= count; i++)
+        ListeningWord(
+          vocabularyId: 'w$i',
+          word: 'palabra $i',
+          band: CefrBand.a2,
+        ),
+    ];
+
+/// Deck words by language: three Spanish words unless given.
+class FakeListeningWordSource implements ListeningWordSource {
+  FakeListeningWordSource([Map<String, List<ListeningWord>>? pools])
+      : pools = pools ?? {'Spanish': spanishWords()};
+
+  final Map<String, List<ListeningWord>> pools;
+  final List<String> asked = [];
+
+  @override
+  Future<List<ListeningWord>> pool(String language) async {
+    asked.add(language);
+    return pools[language] ?? const [];
+  }
+}
 
 /// Three units: u1 core, u2 and u3 detail. With [target] the sentence is
 /// built around that deck word.
@@ -161,10 +188,12 @@ class FakeListeningRepository implements ListeningRepository {
 
   /// When set, reading the recent words throws this.
   Object? recentWordsError;
+  final List<(String language, int limit)> recentWordQueries = [];
   final List<ListeningAttempt> recorded = [];
 
   @override
   Future<List<String>> recentWordIds(String language, {int limit = 10}) async {
+    recentWordQueries.add((language, limit));
     final error = recentWordsError;
     if (error != null) throw error;
     return recentWords.take(limit).toList();

@@ -29,6 +29,7 @@ List<Override> _overrides({
       listeningAudioPlayerProvider.overrideWithValue(
         player ?? FakeListeningAudioPlayer(),
       ),
+      listeningWordSourceProvider.overrideWithValue(FakeListeningWordSource()),
       profileProvider.overrideWith((ref) async => const UserProfile(
             id: kTestUserId,
             displayName: 'Tester',
@@ -121,6 +122,15 @@ void main() {
       expect(find.text('You caught part of it'), findsOneWidget);
       expect(find.text('Mañana voy a comprar pan en la panadería.'),
           findsOneWidget);
+      // The deck word the sentence was built around is underlined.
+      final original = tester
+          .widget<Text>(find.text('Mañana voy a comprar pan en la panadería.'));
+      final spans = (original.textSpan! as TextSpan).children!;
+      final underlined = [
+        for (final span in spans.cast<TextSpan>())
+          if (span.style?.decoration == TextDecoration.underline) span.text,
+      ];
+      expect(underlined, ['pan']);
       expect(find.text('내일 빵집에서 빵을 살 거예요.'), findsOneWidget);
       expect(find.text('voy a comprar pan'), findsOneWidget);
       expect(find.text('장소'), findsOneWidget); // unit note

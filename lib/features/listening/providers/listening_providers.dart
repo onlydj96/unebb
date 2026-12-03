@@ -5,17 +5,24 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:unebb/core/constants/languages.dart';
+import 'package:unebb/core/exceptions/app_exceptions.dart';
 import 'package:unebb/core/utils/logger.dart';
 import 'package:unebb/data/repositories/providers.dart';
 import 'package:unebb/data/services/listening_audio_player.dart';
+import 'package:unebb/domain/models/deck.dart';
 import 'package:unebb/domain/models/listening_attempt.dart';
 import 'package:unebb/domain/models/listening_enums.dart';
 import 'package:unebb/domain/models/listening_evaluation.dart';
 import 'package:unebb/domain/models/listening_item.dart';
 import 'package:unebb/domain/models/listening_profile.dart';
+import 'package:unebb/domain/models/memory_state.dart';
+import 'package:unebb/domain/models/vocabulary_item.dart';
 import 'package:unebb/domain/services/listening_level_service.dart';
+import 'package:unebb/domain/services/listening_word_picker.dart';
 import 'package:unebb/features/auth/providers/auth_provider.dart';
 import 'package:unebb/features/auth/providers/profile_provider.dart';
+import 'package:unebb/features/decks/providers/deck_providers.dart';
+import 'package:unebb/features/vocabulary/providers/vocabulary_providers.dart';
 
 /// The learner's listening level in a language (null before the first
 /// answer there). Refreshed by the listening tab after a session.
@@ -29,6 +36,34 @@ final listeningProfileProvider =
         .getProfile(SupportedLanguages.normalize(language));
   },
 );
+
+/// Where a listening session gets the learner's deck words from.
+final listeningWordSourceProvider = Provider<ListeningWordSource>(
+  ListeningWordSource.new,
+);
+
+/// Reads the deck words listening can use (docs/LISTENING.md, "Word pool").
+class ListeningWordSource {
+  ListeningWordSource(this._ref);
+
+  final Ref _ref;
+
+  /// The words listening can use in [language], brought up to date with the
+  /// server first, like a review session's words.
+  Future<List<ListeningWord>> pool(String language) async {
+    final results = await Future.wait<Object>([
+      _ref.read(vocabularyNotifierProvider.notifier).sync(),
+      _ref.read(memoryStatesMapNotifierProvider.notifier).sync(),
+      _ref.read(deckNotifierProvider.future),
+    ]);
+    return _ref.read(listeningWordPickerProvider).pool(
+          language: language,
+          words: results[0] as List<VocabularyItem>,
+          memory: results[1] as Map<String, MemoryState>,
+          decks: results[2] as List<Deck>,
+        );
+  }
+}
 
 /// One audio player per session screen.
 final listeningAudioPlayerProvider =
@@ -79,6 +114,10 @@ enum ListeningPhase {
 
 /// Slow playback rate offered as help.
 const double kListeningSlowRate = 0.75;
+
+/// Deck words tried for one item: when the generator cannot use the first,
+/// one other word is tried before the error view.
+const int kListeningWordAttempts = 2;
 
 @immutable
 class ListeningSessionState {
@@ -236,10 +275,11 @@ class ListeningSessionState {
 
 /// Runs one listening session: generate → play → answer → grade → next.
 ///
-/// The level decisions are made by [ListeningLevelService]; the LLM only
-/// writes the sentence and classifies the answer. The next item is generated
-/// while the learner works on the current one (from the ability before the
-/// current answer).
+/// The level decisions are made by [ListeningLevelService] and the deck word
+/// of each sentence by [ListeningWordPicker]; the LLM only writes the
+/// sentence and classifies the answer. The next item is generated while the
+/// learner works on the current one (from the ability before the current
+/// answer).
 class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
   ListeningSessionNotifier(this._ref, this._player)
       : super(const ListeningSessionState());
@@ -258,11 +298,21 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
   DateTime? _lastAnswerAt;
   List<ListeningErrorType> _weakSpots = const [];
 
+  /// The deck words of the session language, read when it starts.
+  List<ListeningWord> _pool = const [];
+
+  /// Words of the learner's latest items before this session.
+  Set<String> _recentlyHeard = const {};
+
+  /// The deck word of each item generated in this session, in order.
+  final List<String> _sessionWords = [];
+
   Future<ListeningItem>? _prefetch;
   Future<void> Function()? _retryAction;
   final List<Future<void>> _writes = [];
 
   ListeningLevelService get _levels => _ref.read(listeningLevelServiceProvider);
+  ListeningWordPicker get _picker => _ref.read(listeningWordPickerProvider);
 
   void _emit(ListeningSessionState next) {
     if (mounted) state = next;
@@ -290,17 +340,41 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
 
     final ListeningProfile? profile;
     final List<ListeningErrorType> recentErrors;
+    final List<ListeningWord> pool;
+    final List<String> heard;
     try {
-      _nativeLanguage = await readNativeLanguage(_ref);
-      profile = await _ref
-          .read(listeningRepositoryProvider)
-          .getProfile(_config.language);
-      recentErrors = await _recentErrors();
+      final nativeRead = readNativeLanguage(_ref);
+      final profileRead =
+          _ref.read(listeningRepositoryProvider).getProfile(_config.language);
+      final errorsRead = _recentErrors();
+      final poolRead =
+          _ref.read(listeningWordSourceProvider).pool(_config.language);
+      final heardRead = _recentWords();
+      await Future.wait<Object?>(
+          [nativeRead, profileRead, errorsRead, poolRead, heardRead]);
+      _nativeLanguage = await nativeRead;
+      profile = await profileRead;
+      recentErrors = await errorsRead;
+      pool = await poolRead;
+      heard = await heardRead;
     } catch (e, st) {
       if (_isCurrent(epoch)) _fail(e, st, retry: () => start(config));
       return;
     }
     if (!_isCurrent(epoch)) return;
+
+    // Every sentence is built around a deck word (docs/LISTENING.md).
+    if (pool.isEmpty) {
+      _fail(
+        NoListeningWordsException(language: _config.language),
+        StackTrace.current,
+        retry: () => start(config),
+      );
+      return;
+    }
+    _pool = pool;
+    _recentlyHeard = heard.toSet();
+    _sessionWords.clear();
 
     final ability = profile?.ability ??
         _levels.initialAbility(_config.startBand ?? CefrBand.a2);
@@ -315,6 +389,20 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
       startDisplayBand: displayBand,
     ));
     await _showItem(epoch, index: 0, pending: null);
+  }
+
+  /// Recently heard words only lower their odds: without them every word is
+  /// fresh.
+  Future<List<String>> _recentWords() async {
+    try {
+      return await _ref.read(listeningRepositoryProvider).recentWordIds(
+            _config.language,
+            limit: ListeningWordPicker.heardWindow,
+          );
+    } catch (e) {
+      AppLogger.warning('Recent listening words unavailable', details: e);
+      return const [];
+    }
   }
 
   /// Weak spots are an extra: without them every item is a regular one.
@@ -376,17 +464,45 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
     unawaited(play());
   }
 
-  Future<ListeningItem> _generate(int index) {
+  /// Generates the item at [index] around a deck word drawn by
+  /// [ListeningWordPicker]. When the generator cannot use the word, another
+  /// one is tried, up to [kListeningWordAttempts] words.
+  Future<ListeningItem> _generate(int index) async {
+    final epoch = _epoch;
     final difficulty = _levels.targetDifficulty(state.ability);
     final sequence = _answersBefore + index;
-    return _ref.read(listeningAiServiceProvider).generateItem(
-          language: _config.language,
-          nativeLanguage: _nativeLanguage,
-          topic: _config.topic,
-          difficulty: difficulty,
-          spec: _levels.specFor(difficulty, _config.language),
-          focus: _levels.focusFor(sequence, _weakSpots),
-        );
+    final failed = <String>{};
+    while (true) {
+      final word = _picker.pick(
+        pool: _pool,
+        itemBand: _levels.bandOf(difficulty),
+        now: DateTime.now().toUtc(),
+        usedInSession: _sessionWords,
+        recentlyHeard: _recentlyHeard,
+        exclude: failed,
+      );
+      if (word == null) {
+        // Only words the generator could not use are left.
+        if (failed.isNotEmpty) throw const ListeningWordNotUsedException();
+        throw NoListeningWordsException(language: _config.language);
+      }
+      try {
+        final item = await _ref.read(listeningAiServiceProvider).generateItem(
+              language: _config.language,
+              nativeLanguage: _nativeLanguage,
+              topic: _config.topic,
+              difficulty: difficulty,
+              spec: _levels.specFor(difficulty, _config.language),
+              focus: _levels.focusFor(sequence, _weakSpots),
+              vocabularyId: word.vocabularyId,
+            );
+        if (_isCurrent(epoch)) _sessionWords.add(word.vocabularyId);
+        return item;
+      } on ListeningWordNotUsedException {
+        failed.add(word.vocabularyId);
+        if (failed.length >= kListeningWordAttempts) rethrow;
+      }
+    }
   }
 
   Future<ListeningItem> _prefetchItem(int index) {
