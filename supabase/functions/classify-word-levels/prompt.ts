@@ -1,10 +1,11 @@
 // Request validation, prompt, output schema and reply mapping for
 // classify-word-levels (docs/LISTENING.md, "Word level").
 //
-// Tags words that have no level yet — mostly words saved before levels
-// existed; new words get theirs from generate-explanation. Listening only
-// uses words at or below the learner's level, so a word the model leaves out
-// stays untagged — and out of listening — until a later call.
+// The only judge of a word's level: the app sends every word without one
+// (new words, words whose spelling changed, words saved before levels
+// existed). Listening only uses words at or below the learner's level, so a
+// word the model leaves out stays untagged — and out of listening — until a
+// later call.
 
 import { isUuid } from "../_shared/auth.ts";
 import { normalizeLanguage } from "../_shared/language.ts";
@@ -12,9 +13,25 @@ import { cleanWord, isRecord, type Parsed } from "../_shared/listening.ts";
 import { strictJsonFormat } from "../_shared/openai.ts";
 import { BAND_SCHEMA, bandLevel, WORD_LEVEL_RULE } from "../_shared/word_level.ts";
 
-/** generate-explanation's model: one rule, one judge for both paths. */
-export const CLASSIFY_MODEL = "gpt-4o-mini";
+/**
+ * The model of the listening functions. gpt-4o-mini graded lists of 50 on a
+ * curve (an easy Spanish deck spread up to B2, rare English words at A1).
+ */
+export const CLASSIFY_MODEL = "gpt-5.6-luna";
+/** The most a request may name; the app sends [CLASSIFY_BATCH] at a time. */
 export const MAX_WORDS = 50;
+/**
+ * The most words one model call sees: the longer the list, the stronger the
+ * pull to grade it on a curve. A longer request is split.
+ */
+export const CLASSIFY_BATCH = 20;
+
+/** [items] in runs of at most [size] (size ≥ 1), in order. */
+export function batchesOf<T>(items: T[], size: number): T[][] {
+  const batches: T[][] = [];
+  for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
+  return batches;
+}
 
 export interface WordRow {
   id: string;
@@ -98,7 +115,9 @@ export function buildClassifyRequest(words: WordRow[]): Record<string, unknown> 
   }));
   return {
     model: CLASSIFY_MODEL,
-    temperature: 0,
+    // Placing words on a fixed scale with anchors needs little reasoning,
+    // and a session start may be waiting for it.
+    reasoning_effort: "low",
     response_format: strictJsonFormat("word_levels", LEVELS_SCHEMA),
     messages: [
       { role: "system", content: CLASSIFY_SYSTEM_PROMPT },

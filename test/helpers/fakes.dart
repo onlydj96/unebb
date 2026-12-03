@@ -200,11 +200,16 @@ class FakeVocabularyRepository implements VocabularyRepository {
     return item;
   }
 
+  /// Like the database: the app never writes the level, and a new spelling
+  /// or language clears it (the reset_word_level trigger).
   @override
   Future<VocabularyItem> update(VocabularyItem item) async {
     final index = items.indexWhere((v) => v.id == item.id);
-    items[index] = item;
-    return item;
+    final stored = items[index];
+    final edited = stored.word != item.word || stored.language != item.language;
+    final saved = item.copyWith(cefrBand: edited ? null : stored.cefrBand);
+    items[index] = saved;
+    return saved;
   }
 
   @override
@@ -527,9 +532,6 @@ class FakeAiExplanationService implements AiExplanationService {
   /// Pronunciation written by generated content (null keeps the current one).
   String? pronunciation;
 
-  /// Level written by generated content (null: the reply had none).
-  int? cefrBand;
-
   @override
   Future<VocabularyItem> generateExplanation({
     required String vocabularyId,
@@ -543,8 +545,8 @@ class FakeAiExplanationService implements AiExplanationService {
     final current = vocabRepo.items.firstWhere((v) => v.id == vocabularyId);
     final updated = current.copyWith(
       pronunciation: pronunciation ?? current.pronunciation,
-      cefrBand: cefrBand,
-      // Like the Edge Function: a definition the learner wrote is kept.
+      // Like the Edge Function: the level is not its business, and a
+      // definition the learner wrote is kept.
       definition: current.definitionEdited
           ? current.definition
           : 'generated definition of $word',

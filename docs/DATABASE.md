@@ -276,3 +276,10 @@ v2 (docs/LISTENING.md "Deck words (v2)"; migrations `20261203000001` and
 `20261203000002`) adds `vocabulary_items.cefr_band` (1–6 = A1–C2,
 AI-assigned) and `listening_items.vocabulary_id` / `target` (the deck word
 a sentence was built around; `on delete set null`).
+
+Migration `20261203000003` adds the trigger `vocabulary_items_reset_level`
+(`public.reset_word_level()`, `before update of word, language`): a new
+spelling or language clears `cefr_band`, because the level belonged to the
+previous word. It also cleared every band once, so all words were classified
+again by the recalibrated `classify-word-levels` (docs/LISTENING.md,
+"Calibration").

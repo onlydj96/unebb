@@ -234,7 +234,56 @@ tsc --strict (Edge Functions, Deno shim) → OK
 - `supabase functions deploy generate-explanation evaluate-answer generate-question`
 - Confirm the `evaluate-answer` model id (`gpt-5.6-luna`) exists for the account
 
+## Phase 24 — Word levels recalibrated: one judge, an absolute scale (2026-12-03)
+
+Reported: the Spanish and Japanese decks hold mostly basic words, yet many
+Spanish words sat at B1–B2, while some rare English words were at A1. Cause:
+`gpt-4o-mini` judged each list of 50 on a curve, spreading it over the
+scale, and two judges (`generate-explanation`, `classify-word-levels`)
+meant two calibrations (docs/LISTENING.md, "Calibration"; BACKLOG
+DECISION-14).
+
+- [x] One judge: `classify-word-levels` only, now `gpt-5.6-luna`
+      (`reasoning_effort: "low"`); `generate-explanation` no longer asks for
+      or writes `cefr_band`
+- [x] `WORD_LEVEL_RULE`: an absolute scale — each word judged on its own
+      against the anchors, never against the rest of the list, no spreading;
+      anchor words for every band in English, Spanish and Japanese (none
+      from a learner's decks)
+- [x] At most 20 words per model call (`CLASSIFY_BATCH`): a request of up
+      to 50 is split and its calls run side by side; the app sends 20 per
+      call (`WordLevelService.maxWords`)
+- [x] Each level is written on its own word, only while it keeps the
+      spelling and language it was classified under; only a write that
+      failed everywhere fails the request (a word edited meanwhile does not)
+- [x] Migration `20261203000003`: trigger `vocabulary_items_reset_level`
+      clears the level on a new spelling or language; every band cleared
+      once
+- [x] App: `wordLevelAutoTagProvider` queues on every change of the word
+      list (new and edited words included), once per spelling and language
+      in an app run; Phase 23's `AiContentNotifier` hook is gone; the queue
+      makes three calls at a time, a session start six
+
+### Verification (2026-12-03)
+
+```
+dart format --set-exit-if-changed lib test → 0 changed
+flutter analyze        → No issues found
+flutter test           → 356/356 passed (word level tests rewritten: queue of
+                         20 × 3, stop after a failure, new words, edited words)
+deno check / lint      → clean (39 files)
+deno test --allow-env supabase/functions → 118 passed (4 new)
+migrations             → all 21 applied to a throwaway supabase/postgres
+                         17.12 container, the three 20261203 ones twice;
+                         same word keeps its level, a new spelling, a new
+                         language, or word and level written together clear
+                         it; the recalibration clears every band
+```
+
 ## Phase 23 — Every word gets a level (2026-12-03)
+
+Superseded the same day by Phase 24: the explanation no longer brings the
+level, and one queue on every word-list change replaces both hooks below.
 
 Until now only the listening tab and a session start sent words without a
 level to `classify-word-levels`, and only deck words. Now every word has

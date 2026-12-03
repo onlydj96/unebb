@@ -6,7 +6,9 @@ import { cleanWord } from "../_shared/listening.ts";
 import { strictSchemaProblems } from "../_shared/openai.ts";
 import { WORD_LEVEL_RULE } from "../_shared/word_level.ts";
 import {
+  batchesOf,
   buildClassifyRequest,
+  CLASSIFY_BATCH,
   CLASSIFY_SYSTEM_PROMPT,
   LEVELS_SCHEMA,
   levelsFrom,
@@ -44,14 +46,27 @@ test("a request names 1–50 of the caller's words by id", () => {
   assert.equal(parseClassifyRequest({ vocabulary_ids: many }).ok, false);
 });
 
+test("a model call sees at most 20 words: a longer request is split in order", () => {
+  assert.equal(CLASSIFY_BATCH, 20);
+  assert.ok(CLASSIFY_BATCH <= MAX_WORDS);
+  const ids = Array.from({ length: 45 }, (_, i) => i);
+  const batches = batchesOf(ids, CLASSIFY_BATCH);
+  assert.deepEqual(batches.map((batch) => batch.length), [20, 20, 5]);
+  assert.deepEqual(batches.flat(), ids);
+  assert.deepEqual(batchesOf(ids.slice(0, 20), CLASSIFY_BATCH), [ids.slice(0, 20)]);
+  assert.deepEqual(batchesOf([], CLASSIFY_BATCH), []);
+});
+
 test("the levels schema is valid for Structured Outputs strict mode", () => {
   assert.deepEqual(strictSchemaProblems(LEVELS_SCHEMA), []);
 });
 
 test("the words go numbered in the user message, never in the system prompt", () => {
   const request = buildClassifyRequest(words);
-  assert.equal(request.model, "gpt-4o-mini");
-  assert.equal(request.temperature, 0);
+  assert.equal(request.model, "gpt-5.6-luna");
+  assert.equal(request.reasoning_effort, "low");
+  // Reasoning models take no temperature.
+  assert.equal(request.temperature, undefined);
   assert.deepEqual(request.response_format, {
     type: "json_schema",
     json_schema: { name: "word_levels", strict: true, schema: LEVELS_SCHEMA },

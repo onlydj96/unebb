@@ -23,7 +23,7 @@ Fields:
 - createdAt
 - updatedAt
 
-Note: User provides `word` and `language`. All other fields are populated by the `generate-explanation` Edge Function (`cefrBand` of older words by `classify-word-levels`); afterwards the learner can rewrite `definition` on the edit word screen.
+Note: User provides `word` and `language`. All other fields are populated by the `generate-explanation` Edge Function, except `cefrBand`, which only `classify-word-levels` assigns (cleared again when `word` or `language` changes); afterwards the learner can rewrite `definition` on the edit word screen.
 
 ## MemoryState
 

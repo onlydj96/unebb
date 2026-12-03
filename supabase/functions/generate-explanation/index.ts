@@ -4,7 +4,6 @@ import { isUuid, requireUser, textResponse } from "../_shared/auth.ts";
 import { kanaOnly } from "../_shared/japanese.ts";
 import { normalizeLanguage } from "../_shared/language.ts";
 import { chatJson } from "../_shared/openai.ts";
-import { bandLevel } from "../_shared/word_level.ts";
 import { buildExplanationRequest } from "./prompt.ts";
 
 // The app gives up after 60s (AiExplanationService). The result is still
@@ -28,8 +27,7 @@ interface ExplanationResponse {
   synonyms: string[];
   collocations: string[];
   common_mistakes: string[];
-  /** 1–6 = A1–C2; null leaves the word for classify-word-levels. */
-  cefr_band: number | null;
+  // No level: classify-word-levels is its only judge (docs/LISTENING.md).
 }
 
 function asText(value: unknown): string | null {
@@ -121,8 +119,6 @@ Deno.serve(async (req: Request) => {
     synonyms: asTextList(raw.synonyms),
     collocations: asTextList(raw.collocations),
     common_mistakes: asTextList(raw.common_mistakes),
-    // Reassigned with every regeneration (spelling or language edited).
-    cefr_band: bandLevel(raw.cefr_band),
   };
   if (!explanation.definition && !keepDefinition) {
     console.error("AI response without definition:", content);

@@ -2,11 +2,9 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Calls the `classify-word-levels` Edge Function: assigns a CEFR band to
-/// words that have none yet (docs/LISTENING.md, "Word level").
-///
-/// New words get their band with their explanation; this tags the words
-/// saved before bands existed.
+/// Calls the `classify-word-levels` Edge Function, the only judge of word
+/// levels: assigns a CEFR band to words that have none (docs/LISTENING.md,
+/// "Word level").
 class WordLevelService {
   const WordLevelService(this._client);
 
@@ -15,8 +13,9 @@ class WordLevelService {
   static const _function = 'classify-word-levels';
   static const _timeout = Duration(seconds: 45);
 
-  /// At most this many words per call (the function's limit).
-  static const int maxWords = 50;
+  /// Words per call: what the function lets the model see at once (a longer
+  /// list tends to be graded on a curve). The function takes up to 50.
+  static const int maxWords = 20;
 
   /// Assigns levels to [vocabularyIds] (at most [maxWords]) and returns the
   /// ones written, by vocabulary id (1–6 = A1–C2).

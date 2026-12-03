@@ -9,7 +9,6 @@ import 'package:unebb/domain/models/word_reading.dart';
 import 'package:unebb/features/auth/providers/auth_provider.dart';
 import 'package:unebb/features/auth/providers/profile_provider.dart';
 import 'package:unebb/features/vocabulary/providers/vocabulary_providers.dart';
-import 'package:unebb/features/vocabulary/providers/word_level_backfill.dart';
 
 /// Lifecycle of the AI-generated content (definition, examples…) of a word.
 enum AiContentStatus { generating, failed }
@@ -115,9 +114,6 @@ class AiContentNotifier extends Notifier<Map<String, AiContentStatus>> {
             .applyServerUpdate(updated);
       }
       AppLogger.debug('AI content generated', data: {'word': item.word});
-      // The explanation brings the word's level; a reply without a valid
-      // one leaves it to classify-word-levels.
-      _levelIfMissing(updated);
       return updated;
     } catch (e, st) {
       if (stale()) return null;
@@ -127,16 +123,8 @@ class AiContentNotifier extends Notifier<Map<String, AiContentStatus>> {
         stackTrace: st,
       );
       _setStatus(item.id, AiContentStatus.failed);
-      // The level needs no explanation: it is assigned on its own.
-      _levelIfMissing(item);
       return null;
     }
-  }
-
-  /// Every word has a level (docs/LISTENING.md, "Word level").
-  void _levelIfMissing(VocabularyItem item) {
-    if (item.cefrBand != null) return;
-    unawaited(ref.read(wordLevelBackfillProvider).ensure([item]));
   }
 
   void _setStatus(String id, AiContentStatus? status) {

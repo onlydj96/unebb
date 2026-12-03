@@ -292,17 +292,25 @@ button, per-word verdict or word statistics) and still never writes
 
 ### [DECISION-14] A level per word
 
-**RESOLVED 2026-12-03** — `vocabulary_items.cefr_band` holds 1–6 = A1–C2,
-the listening scale, for every language. The LLM assigns it in
-`generate-explanation`, and existing words are tagged once by a backfill.
-It decides which words may come up: only those at or below the learner's
-level, and an untagged word waits for its tag.
+**RESOLVED 2026-12-03, revised the same day** — `vocabulary_items.cefr_band`
+holds 1–6 = A1–C2, the listening scale, for every language. One LLM judge
+assigns it: `classify-word-levels` (`gpt-5.6-luna`), on an absolute scale
+with anchor words per band, at most 20 words per model call. A new spelling
+or language clears it (database trigger) and the app has the word tagged
+again. It decides which words may come up: only those at or below the
+learner's level, and an untagged word waits for its tag.
 
 - Rejected: letting the generation LLM choose among candidate words. The
   choice could not be explained or tested, and it breaks the rule that the
   app decides what is practised and the LLM only writes.
 - Rejected: manual tagging, and per-language frequency lists (data to
   maintain for ten languages).
+- Rejected after use (first version): the level as one more field of
+  `generate-explanation` (`gpt-4o-mini`), plus a backfill sending lists of
+  50. The lists were graded on a curve (an easy Spanish deck spread up to
+  B2, rare English words at A1), and two judges meant two calibrations. All
+  bands were cleared once and assigned again (docs/LISTENING.md,
+  "Calibration").
 
 ### [DECISION-15] Which deck word a sentence contains
 

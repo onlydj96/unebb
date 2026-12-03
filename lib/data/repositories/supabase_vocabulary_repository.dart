@@ -127,8 +127,9 @@ class SupabaseVocabularyRepository
   Future<VocabularyItem> update(VocabularyItem item) async {
     final row = await client
         .from(tableName)
-        // The level is the server's (generate-explanation,
-        // classify-word-levels): a stale local copy must not overwrite it.
+        // The level is the server's (classify-word-levels; the database
+        // clears it when the spelling or language changes): a stale local
+        // copy must not overwrite it.
         .update(item.toJson()
           ..remove('id')
           ..remove('user_id')

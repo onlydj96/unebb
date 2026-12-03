@@ -22,10 +22,10 @@ The LLM may:
 - generate concise learning feedback
 - generate example sentences
 - explain vocabulary usage
-- classify a word's level (CEFR band A1–C2) — while explaining it, or in
-  bulk for older words (`classify-word-levels`); listening v2 only builds
-  sentences around words at or below the learner's level (docs/LISTENING.md,
-  "Deck words (v2)")
+- classify a word's level (CEFR band A1–C2) — only in
+  `classify-word-levels`, on an absolute scale with anchor words, at most 20
+  words per call; listening v2 only builds sentences around words at or
+  below the learner's level (docs/LISTENING.md, "Word level")
 
 The LLM must NOT:
 

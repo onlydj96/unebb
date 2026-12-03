@@ -439,7 +439,7 @@ when a word was last reviewed.
 |---|---|
 | Which languages are offered | **App** — from the learner's decks |
 | Which deck word the next sentence contains | **App** — `ListeningWordPicker` (pure Dart, unit-tested, random source injected) |
-| A word's level (CEFR band) | LLM (`generate-explanation`, `classify-word-levels`), once per word |
+| A word's level (CEFR band) | LLM — `classify-word-levels` only, once per spelling and language |
 | Which words may come up | **App** — those at or below the learner's level (`ListeningWordPicker.eligible`) |
 | Writing the sentence around the word | LLM (`generate-listening-item`) |
 | Whether the word is in the sentence | `generate-listening-item`, deterministic check |
@@ -494,33 +494,41 @@ another language than its deck is left out). Languages are compared after
 - 1–6 = A1–C2, the scale of the listening band, for every language
   (Japanese, Chinese and Korean words are placed on the same scale). A
   word's band and an item's band therefore compare directly.
-- `generate-explanation` assigns it as one more field of its structured
-  output, so the learner has nothing to do. It is reassigned whenever the
-  explanation is regenerated (spelling or language edited). Both paths use
-  one rule (`WORD_LEVEL_RULE`, `_shared/word_level.ts`), anchored on the
-  generator's band guide (~800 / 1,500 / 3,000 / 5,000 most common words …).
-- Words without a band (saved before bands existed, or whose explanation
-  failed) are tagged by the `classify-word-levels` Edge Function: request
-  `{ "vocabulary_ids": [uuid, …] }` (1–50 of the caller's words), response
+- One judge, so the learner has nothing to do: the `classify-word-levels`
+  Edge Function (`gpt-5.6-luna`, `reasoning_effort: "low"`, strict JSON;
+  the words numbered and JSON-quoted as data). `generate-explanation` does
+  not assign levels (it did until 2026-12-03, see "Calibration" below).
+- The rule (`WORD_LEVEL_RULE`, `_shared/word_level.ts`) is an absolute
+  scale: the frequency anchors of the generator's band guide (~800 / 1,500
+  / 3,000 / 5,000 most common words …) and, for every band, example words
+  in English, Spanish and Japanese (none taken from a learner's decks).
+  Each word is judged on its own against the anchors, never against the
+  other words of the request: a list of easy words stays easy, and the
+  easiest word of a hard list is not A1 for that.
+- A model call sees at most 20 words (`CLASSIFY_BATCH`): the longer the
+  list, the stronger the pull to grade it on a curve. A request names 1–50
+  of the caller's words (`{ "vocabulary_ids": [uuid, …] }`); a longer one
+  is split and its calls run side by side. Response
   `{ "levels": [{ "vocabulary_id", "cefr_band" }] }`: the bands the
   requested words already had — so an app whose copy of the words is behind
-  learns them too — and those written now. It classifies only the words
-  without a band, in one `gpt-4o-mini` call (strict JSON; the words
-  numbered and JSON-quoted as data), and writes one PATCH per band, never
-  over a band set meanwhile.
-- Every word has a band, in a deck or not:
-  - a new word gets it with its explanation; when that leaves it without
-    one (no valid band in the reply, or the explanation failed), the word
-    is queued right away (`AiContentNotifier`);
-  - at sign-in the home shell (`wordLevelAutoTagProvider`) queues every
-    word still without one, once per account and app run. Words added later
-    are not queued there: they are still being explained, and would be
-    classified twice.
-- `WordLevelBackfill` sends the queue one call of 50 at a time in the
-  background (each word once per app run). A session start does not wait
-  in that queue — with hundreds of words it takes over a minute: it sends
-  its own language's untagged words right away (`tagNow`: up to four calls
-  of 50 at a time; a word already in a call is waited for, not sent again).
+  learns them too — and those written now.
+- Each band is written on its own word (one PATCH per word), only while the
+  word still has none **and** keeps the spelling and language it was
+  classified under: a word edited during the call never gets the old
+  word's level.
+- The level belongs to the spelling and the language: the database clears
+  it when either changes (trigger `vocabulary_items_reset_level`), and the
+  saved row comes back without one. Other edits (deck, definition) keep it.
+- Every word has a band, in a deck or not. The home shell
+  (`wordLevelAutoTagProvider`) queues each word without one whenever the
+  word list changes — loaded, synced, a word added or edited — once per
+  spelling and language in an app run: a word the model cannot place, or a
+  failed call, is tried again at the next app run.
+- `WordLevelBackfill` sends the queue in the background, 20 words per call
+  and three calls at a time; after a failed call the rest waits for the next
+  app run. A session start does not wait in that queue: it sends its own
+  language's untagged words right away (`tagNow`: up to six calls at a time;
+  a word already in a call is waited for, not sent again).
 - The app never writes the band: it is left out of word updates.
 - NULL until tagged, and an untagged word never comes up. A session start
   waits up to 20 s (`ListeningWordSource.levelWait`) for its language's
@@ -529,6 +537,17 @@ another language than its deck is left out). Languages are compared after
   checked and offers a retry (not the "add easier words" message).
 - The band decides which words may come up, so a wrong tag lets a word in
   too early or keeps it out too long. It is not shown in the app yet.
+
+#### Calibration (2026-12-03)
+
+The first levels came from `gpt-4o-mini`: with each new word's explanation,
+and in lists of 50 for the older words. The lists were graded on a curve —
+an easy Spanish deck spread up to B2, rare English words put at A1 — so the
+levels said more about the other words of the list than about the word. Fix:
+one judge with a stronger model, the absolute scale with anchor words, at
+most 20 words per model call. Every band was cleared once (migration
+`20261203000003_word_level_recalibration.sql`, which also adds the reset on
+edit) and the apps tagged all words again.
 
 ### Picking the word (`ListeningWordPicker`)
 
@@ -647,7 +666,8 @@ Response, one new field:
 ### Data changes
 
 ```text
-vocabulary_items   + cefr_band       smallint NULL, 1–6 (A1–C2), AI-assigned
+vocabulary_items   + cefr_band       smallint NULL, 1–6 (A1–C2), AI-assigned;
+                                     cleared when word or language changes (trigger)
 listening_items    + vocabulary_id   uuid NULL → vocabulary_items (on delete set null)
                    + target          jsonb NULL   {word, form, display_form}
 ```

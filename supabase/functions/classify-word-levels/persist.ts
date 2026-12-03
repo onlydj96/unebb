@@ -4,7 +4,7 @@
 // scoped to the caller's user_id.
 
 import { type ServiceConfig, serviceHeaders } from "../_shared/service.ts";
-import type { StoredWord, WordLevel } from "./prompt.ts";
+import type { StoredWord, WordLevel, WordRow } from "./prompt.ts";
 
 function isWordRow(value: unknown): value is StoredWord {
   const row = value as Partial<StoredWord> | null;
@@ -54,24 +54,31 @@ export async function readWords(
 }
 
 /**
- * Stores [levels], one request per band, on the caller's words that still
- * have none (generate-explanation may have tagged one meanwhile). Returns
- * the levels that were written; a failed request only leaves its words
- * untagged.
+ * Stores [levels] on the caller's [words] (the rows that were classified),
+ * one request per word, only while the word still has no level and the
+ * spelling and language it was classified under: a word edited meanwhile
+ * lost its level to the database, and the app has it classified again.
+ *
+ * Returns the levels that were written, or null when every request failed;
+ * a failed request only leaves its own word untagged.
  */
 export async function writeLevels(
   config: ServiceConfig,
   userId: string,
   levels: WordLevel[],
-): Promise<WordLevel[]> {
-  const byBand = new Map<number, string[]>();
-  for (const { vocabulary_id, cefr_band } of levels) {
-    byBand.set(cefr_band, [...(byBand.get(cefr_band) ?? []), vocabulary_id]);
-  }
-  const written: WordLevel[] = [];
-  for (const [band, ids] of byBand) {
-    const query = `id=in.(${ids.join(",")})&user_id=eq.${userId}&cefr_band=is.null` +
-      "&select=id";
+  words: WordRow[],
+): Promise<WordLevel[] | null> {
+  const byId = new Map(words.map((row) => [row.id, row]));
+  const writes = levels.flatMap((level) => {
+    const row = byId.get(level.vocabulary_id);
+    return row ? [{ level, row }] : [];
+  });
+  if (writes.length === 0) return [];
+
+  const results = await Promise.all(writes.map(async ({ level, row }) => {
+    const query = `id=eq.${row.id}&user_id=eq.${userId}&cefr_band=is.null` +
+      `&word=eq.${encodeURIComponent(row.word)}` +
+      `&language=eq.${encodeURIComponent(row.language)}&select=id`;
     try {
       const res = await fetch(`${config.url}/rest/v1/vocabulary_items?${query}`, {
         method: "PATCH",
@@ -79,21 +86,20 @@ export async function writeLevels(
           "Content-Type": "application/json",
           Prefer: "return=representation",
         }),
-        body: JSON.stringify({ cefr_band: band }),
+        body: JSON.stringify({ cefr_band: level.cefr_band }),
       });
       if (!res.ok) {
         console.error("Level write failed:", res.status, await res.text());
-        continue;
+        return null;
       }
       const rows = await res.json();
-      if (!Array.isArray(rows)) continue;
-      for (const row of rows) {
-        const id = (row as { id?: unknown })?.id;
-        if (typeof id === "string") written.push({ vocabulary_id: id, cefr_band: band });
-      }
+      // No row: tagged or edited meanwhile, or deleted.
+      return Array.isArray(rows) && rows.length > 0 ? level : undefined;
     } catch (error) {
       console.error("Level write failed:", error);
+      return null;
     }
-  }
-  return written;
+  }));
+  if (results.every((result) => result === null)) return null;
+  return results.filter((result): result is WordLevel => result !== null && result !== undefined);
 }

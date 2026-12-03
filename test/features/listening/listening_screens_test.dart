@@ -207,7 +207,7 @@ void main() {
     });
 
     testWidgets('the tab itself sends no word to be tagged', (tester) async {
-      // That happens at sign-in (wordLevelAutoTagProvider) and when a
+      // That happens in the home shell (wordLevelAutoTagProvider) and when a
       // session starts.
       final levels = FakeWordLevelService();
       await tester.pumpWidget(await testApp(

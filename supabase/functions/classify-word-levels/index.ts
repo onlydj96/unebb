@@ -4,14 +4,25 @@ import { requireUser, textResponse } from "../_shared/auth.ts";
 import { chatJson } from "../_shared/openai.ts";
 import { serviceConfig } from "../_shared/service.ts";
 import { readWords, writeLevels } from "./persist.ts";
-import { buildClassifyRequest, levelsFrom, parseClassifyRequest, splitWords } from "./prompt.ts";
+import {
+  batchesOf,
+  buildClassifyRequest,
+  CLASSIFY_BATCH,
+  levelsFrom,
+  parseClassifyRequest,
+  splitWords,
+  type WordLevel,
+} from "./prompt.ts";
 
-// The app waits 45 s (WordLevelService); one call classifies up to 50 words.
+// The app waits 45 s (WordLevelService); the model calls of a request run
+// side by side, up to CLASSIFY_BATCH words each.
 const OPENAI_TIMEOUT_MS = 40_000;
 
 /**
  * Assigns a CEFR band (vocabulary_items.cefr_band) to the caller's words
- * that have none — words saved before generate-explanation assigned one.
+ * that have none: new words, words whose spelling or language changed (the
+ * database clears their level) and words saved before levels existed. The
+ * only judge of word levels (docs/LISTENING.md, "Word level").
  * Request `{ vocabulary_ids: uuid[] }` (1–50); response
  * `{ levels: [{ vocabulary_id, cefr_band }] }`: the levels the requested
  * words already had, and those written now.
@@ -43,19 +54,27 @@ Deno.serve(async (req: Request) => {
   const { known, untagged } = splitWords(rows);
   if (untagged.length === 0) return levelsResponse(known);
 
-  // 3. Classify, 4. store.
-  const result = await chatJson({
-    apiKey: openaiKey,
-    timeoutMs: OPENAI_TIMEOUT_MS,
-    body: buildClassifyRequest(untagged),
-  });
-  if (!result.ok) return result.response;
-
-  const levels = levelsFrom(result.json, untagged);
-  const written = await writeLevels(service, auth.userId, levels);
-  if (levels.length > 0 && written.length === 0) {
-    return textResponse("Database update failed", 500);
+  // 3. Classify, CLASSIFY_BATCH words per model call. A failed call only
+  //    leaves its own words untagged, unless every call failed.
+  const batches = batchesOf(untagged, CLASSIFY_BATCH);
+  const results = await Promise.all(batches.map((words) =>
+    chatJson({
+      apiKey: openaiKey,
+      timeoutMs: OPENAI_TIMEOUT_MS,
+      body: buildClassifyRequest(words),
+    })
+  ));
+  const levels: WordLevel[] = [];
+  let failure: Response | undefined;
+  for (const [i, result] of results.entries()) {
+    if (result.ok) levels.push(...levelsFrom(result.json, batches[i]));
+    else failure ??= result.response;
   }
+  if (failure && !results.some((result) => result.ok)) return failure;
+
+  // 4. Store, each level on the word it was assigned to.
+  const written = await writeLevels(service, auth.userId, levels, untagged);
+  if (written === null) return textResponse("Database update failed", 500);
   return levelsResponse([...known, ...written]);
 });
 

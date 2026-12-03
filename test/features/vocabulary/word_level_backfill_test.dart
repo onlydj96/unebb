@@ -12,28 +12,28 @@ import 'package:unebb/data/repositories/providers.dart';
 import 'package:unebb/domain/models/vocabulary_item.dart';
 import 'package:unebb/features/auth/providers/auth_provider.dart';
 import 'package:unebb/features/auth/providers/profile_provider.dart';
-import 'package:unebb/features/vocabulary/providers/ai_content_provider.dart';
 import 'package:unebb/features/vocabulary/providers/vocabulary_providers.dart';
 import 'package:unebb/features/vocabulary/providers/word_level_backfill.dart';
 
 import '../../helpers/fakes.dart';
 
-/// [explain] sets up the explanation service (a level in its replies, a
-/// failure…).
+/// The explanations a new or renamed word asks for never arrive: the level
+/// does not depend on them (classify-word-levels is its only judge).
 Future<ProviderContainer> _container(
   List<VocabularyItem> words,
-  FakeWordLevelService service, {
-  void Function(FakeAiExplanationService explanation)? explain,
-}) async {
+  FakeWordLevelService service,
+) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final repository = FakeVocabularyRepository(words);
-  final explanation = FakeAiExplanationService(repository);
-  explain?.call(explanation);
+  final explanation = FakeAiExplanationService(repository)
+    ..gate = Completer<void>();
   final container = ProviderContainer(overrides: [
     sharedPreferencesProvider.overrideWithValue(prefs),
     currentUserIdProvider.overrideWithValue(kTestUserId),
     vocabularyRepositoryProvider.overrideWithValue(repository),
+    memoryStateRepositoryProvider
+        .overrideWithValue(FakeMemoryStateRepository()),
     wordLevelServiceProvider.overrideWithValue(service),
     aiExplanationServiceProvider.overrideWithValue(explanation),
     profileProvider.overrideWith((ref) async => null),
@@ -48,6 +48,14 @@ Map<String, int?> _bands(ProviderContainer container) => {
       for (final word in container.read(vocabularyNotifierProvider).value!)
         word.id: word.cefrBand,
     };
+
+VocabularyNotifier _vocabulary(ProviderContainer container) =>
+    container.read(vocabularyNotifierProvider.notifier);
+
+VocabularyItem _word(ProviderContainer container, String id) => container
+    .read(vocabularyNotifierProvider)
+    .value!
+    .firstWhere((word) => word.id == id);
 
 void main() {
   test('the level comes with the row and survives the cache', () {
@@ -73,14 +81,23 @@ void main() {
     expect(_bands(container), {'a': 5, 'b': 1, 'c': 3});
   });
 
-  test('many words go in batches of 50', () async {
-    final service = FakeWordLevelService();
-    final words = [for (var i = 0; i < 120; i++) vocab('w$i')];
+  test('the queue sends 20 words per call, three calls at a time', () async {
+    final service = FakeWordLevelService()..gate = Completer<void>();
+    final words = [for (var i = 0; i < 130; i++) vocab('w$i')];
     final container = await _container(words, service);
 
-    await container.read(wordLevelBackfillProvider).ensure(words);
+    final done = container.read(wordLevelBackfillProvider).ensure(words);
+    await pumpEventQueue();
+    expect(service.calls.map((batch) => batch.length), [20, 20, 20]);
 
-    expect(service.calls.map((batch) => batch.length), [50, 50, 20]);
+    service.gate!.complete();
+    await done;
+    expect(
+      service.calls.map((batch) => batch.length),
+      [20, 20, 20, 20, 20, 20, 10],
+    );
+    expect(
+        service.calls.expand((batch) => batch), [for (final w in words) w.id]);
     expect(_bands(container).values.every((band) => band == 3), isTrue);
   });
 
@@ -103,13 +120,22 @@ void main() {
     ]);
   });
 
+  test('after a failed call the queue stops until the next app run', () async {
+    final service = FakeWordLevelService()..error = Exception('offline');
+    final words = [for (var i = 0; i < 80; i++) vocab('w$i')];
+    final container = await _container(words, service);
+
+    await container.read(wordLevelBackfillProvider).ensure(words);
+
+    // The first three calls were out together; the fourth is not made.
+    expect(service.calls.map((batch) => batch.length), [20, 20, 20]);
+  });
+
   test('levels for words no longer in the list are ignored', () async {
     final service = FakeWordLevelService();
     final container = await _container([vocab('a')], service);
 
-    container
-        .read(vocabularyNotifierProvider.notifier)
-        .applyLevels({'gone': 2, 'a': 6});
+    _vocabulary(container).applyLevels({'gone': 2, 'a': 6});
 
     expect(_bands(container), {'a': 6});
   });
@@ -122,8 +148,11 @@ void main() {
 
       final done = container.read(wordLevelBackfillProvider).tagNow(words);
       await pumpEventQueue();
-      // All three batches are out before the first one is answered.
-      expect(service.calls.map((batch) => batch.length), [50, 50, 20]);
+      // All six batches are out before the first one is answered.
+      expect(
+        service.calls.map((batch) => batch.length),
+        [20, 20, 20, 20, 20, 20],
+      );
 
       service.gate!.complete();
       await done;
@@ -170,8 +199,7 @@ void main() {
   });
 
   group('every word gets a level', () {
-    test('at sign-in each word without one is queued once, deck or not',
-        () async {
+    test('each word without one is queued, deck or not', () async {
       final service = FakeWordLevelService();
       final container = await _container([
         vocab('a', deckId: 'd1'),
@@ -186,55 +214,65 @@ void main() {
       ]);
       expect(_bands(container), {'a': 3, 'b': 3, 'c': 2});
 
-      // Later changes to the list queue nothing more.
-      container.read(vocabularyNotifierProvider.notifier).applyLevels({'c': 4});
+      // A change that leaves no word without a level sends nothing.
+      _vocabulary(container).applyLevels({'c': 4});
       await pumpEventQueue();
       expect(service.calls, hasLength(1));
     });
 
-    test('a word explained without a level is tagged on its own', () async {
+    test('a word added later is queued as it appears', () async {
       final service = FakeWordLevelService();
-      final word = vocab('w', definition: null);
-      final container = await _container([word], service);
-
-      await container.read(aiContentProvider.notifier).ensure(word);
-      await pumpEventQueue();
-      expect(service.calls, [
-        ['w'],
-      ]);
-      expect(_bands(container), {'w': 3});
-    });
-
-    test('a word explained with a level needs nothing more', () async {
-      final service = FakeWordLevelService();
-      final word = vocab('w', definition: null);
-      final container = await _container(
-        [word],
-        service,
-        explain: (explanation) => explanation.cefrBand = 2,
-      );
-
-      await container.read(aiContentProvider.notifier).ensure(word);
+      final container = await _container([vocab('a', cefrBand: 2)], service);
+      container.read(wordLevelAutoTagProvider);
       await pumpEventQueue();
       expect(service.calls, isEmpty);
-      expect(_bands(container), {'w': 2});
+
+      final id = await _vocabulary(container)
+          .addWord(word: 'ephemeral', language: 'English', deckId: 'd1');
+      await pumpEventQueue();
+
+      // Without waiting for its explanation.
+      expect(service.calls, [
+        [id],
+      ]);
+      expect(_bands(container), {id: 3, 'a': 2});
     });
 
-    test('a word whose explanation failed gets its level anyway', () async {
-      final service = FakeWordLevelService();
-      final word = vocab('w', definition: null);
-      final container = await _container(
-        [word],
-        service,
-        explain: (explanation) => explanation.error = Exception('AI down'),
-      );
+    test('a new spelling or language is tagged again; other edits keep it',
+        () async {
+      final service = FakeWordLevelService()..levels['a'] = 2;
+      final container = await _container([
+        vocab('a', word: 'affect', deckId: 'd1', cefrBand: 4),
+      ], service);
+      container.read(wordLevelAutoTagProvider);
+      await pumpEventQueue();
 
-      await container.read(aiContentProvider.notifier).ensure(word);
+      // Moved to another deck: the same word, the same level.
+      await _vocabulary(container)
+          .updateWord(_word(container, 'a').copyWith(deckId: 'd2'));
+      await pumpEventQueue();
+      expect(service.calls, isEmpty);
+      expect(_bands(container), {'a': 4});
+
+      // Renamed: the database cleared the level, the new word is tagged.
+      await _vocabulary(container)
+          .updateWord(_word(container, 'a').copyWith(word: 'effect'));
       await pumpEventQueue();
       expect(service.calls, [
-        ['w'],
+        ['a'],
       ]);
-      expect(_bands(container), {'w': 3});
+      expect(_bands(container), {'a': 2});
+
+      // Another language: the same again.
+      service.levels['a'] = 5;
+      await _vocabulary(container)
+          .updateWord(_word(container, 'a').copyWith(language: 'French'));
+      await pumpEventQueue();
+      expect(service.calls, [
+        ['a'],
+        ['a'],
+      ]);
+      expect(_bands(container), {'a': 5});
     });
   });
 }

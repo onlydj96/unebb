@@ -25,9 +25,9 @@ abstract class VocabularyItem with _$VocabularyItem {
     List<String>? commonMistakes,
 
     /// CEFR band of the word, 1–6 = A1–C2, assigned by the server
-    /// (generate-explanation, classify-word-levels); null until assigned.
-    /// Listening only builds sentences around words at or below the
-    /// learner's level (docs/LISTENING.md).
+    /// (classify-word-levels); null until assigned, and again once the
+    /// spelling or language changes. Listening only builds sentences around
+    /// words at or below the learner's level (docs/LISTENING.md).
     int? cefrBand,
     required DateTime createdAt,
     required DateTime updatedAt,

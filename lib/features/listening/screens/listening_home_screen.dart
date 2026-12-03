@@ -44,8 +44,9 @@ class _ListeningHomeScreenState extends ConsumerState<ListeningHomeScreen> {
   int _length = kListeningSessionLengths.first;
   CefrBand _startBand = CefrBand.a2;
 
-  // Words without a level are tagged at sign-in (wordLevelAutoTagProvider),
-  // and a session start tags its language's words right away.
+  // Words without a level are tagged in the background as they appear
+  // (wordLevelAutoTagProvider), and a session start tags its language's
+  // words right away.
 
   @override
   void dispose() {
