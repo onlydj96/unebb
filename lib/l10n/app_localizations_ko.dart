@@ -438,6 +438,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get editWord => '단어 수정';
 
   @override
+  String get definitionRequired => '정의를 입력해 주세요';
+
+  @override
+  String get definitionEditHelper =>
+      '복습 채점의 기준이 되는 정의예요. AI 설명을 다시 만들어도 직접 고친 정의는 유지돼요.';
+
+  @override
   String get saveChanges => '변경 사항 저장';
 
   @override
@@ -869,6 +876,14 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get listeningAgain => '한 번 더';
+
+  @override
+  String get listeningResumeTitle => '이어서 들을까요?';
+
+  @override
+  String listeningResumeMessage(int completed, int total, String topic) {
+    return '지난번 \'$topic\' 연습에서 $total문장 중 $completed문장을 풀었어요.';
+  }
 
   @override
   String get listeningErrorNegation => '부정 표현';

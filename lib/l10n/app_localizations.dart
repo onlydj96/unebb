@@ -914,6 +914,18 @@ abstract class AppLocalizations {
   /// **'Edit Word'**
   String get editWord;
 
+  /// No description provided for @definitionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a definition'**
+  String get definitionRequired;
+
+  /// No description provided for @definitionEditHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviews check your answers against this definition. It stays when the AI content is regenerated.'**
+  String get definitionEditHelper;
+
   /// No description provided for @saveChanges.
   ///
   /// In en, this message translates to:
@@ -1681,6 +1693,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Practice again'**
   String get listeningAgain;
+
+  /// No description provided for @listeningResumeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue where you left off?'**
+  String get listeningResumeTitle;
+
+  /// No description provided for @listeningResumeMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Last time you answered {completed} of {total} sentences on \"{topic}\".'**
+  String listeningResumeMessage(int completed, int total, String topic);
 
   /// No description provided for @listeningErrorNegation.
   ///

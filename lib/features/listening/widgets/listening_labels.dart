@@ -31,6 +31,15 @@ final listeningTopics = <ListeningTopic>[
   ListeningTopic('news and current events', (l) => l.topicNews),
 ];
 
+/// How [prompt] (a session's topic) is shown: a preset's label, or the
+/// learner's own words.
+String topicLabel(AppLocalizations l10n, String prompt) {
+  for (final topic in listeningTopics) {
+    if (topic.prompt == prompt) return topic.label(l10n);
+  }
+  return prompt;
+}
+
 /// Longest custom topic sent to the generator.
 const int kListeningTopicMaxLength = 60;
 

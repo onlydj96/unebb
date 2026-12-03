@@ -234,7 +234,7 @@ tsc --strict (Edge Functions, Deno shim) → OK
 - `supabase functions deploy generate-explanation evaluate-answer generate-question`
 - Confirm the `evaluate-answer` model id (`gpt-5.6-luna`) exists for the account
 
-## Phase 20 — Listening × decks: a deck word in every sentence (2026-12-03)
+## Phase 22 — Listening × decks: a deck word in every sentence (2026-12-03)
 
 Listening v2 (docs/LISTENING.md, "Deck words (v2)"): every sentence is
 built around one of the learner's deck words, and the listening tab offers
@@ -292,13 +292,80 @@ migrations             → all 19 applied to a throwaway supabase/postgres
 Not verified: the three changed or new prompts against the models (no
 OpenAI calls were made), the tab and the underline on a device.
 
-### Follow-ups (need project access)
-- `supabase db push` (migrations `20261203000001`, `20261203000002`)
-- `supabase functions deploy generate-explanation classify-word-levels generate-listening-item`
+### Merged with fix/memory-model-v2 (2026-12-03)
+- [x] Phases 20 and 21 below came in with the merge. `generate-explanation`
+      keeps a learner-edited definition (Phase 20) and assigns `cefr_band`:
+      the band goes with the rest of the content either way
+- [x] Resume (Phase 21) keeps the deck words:
+      `ListeningSessionProgress.sessionWords` holds the word of each sentence
+      shown (a sentence prepared but never heard does not count); a resumed
+      session draws from the words at or below the level it started at
+- [x] `flutter test` 347/347, `deno test` 113 passed, check / lint clean
+
+### Deployed (2026-12-03)
+- [x] `supabase db push --remote` — migrations `20261203000001`,
+      `20261203000002`; the history matches the repo (20 migrations)
+- [x] `supabase functions deploy classify-word-levels generate-listening-item`
+      (v1, v3), then `generate-explanation` (v11) after the merge: production
+      ran Phase 20's version, which main alone would have undone. All three
+      verify JWTs; anonymous calls get 401
+
+### Follow-ups
 - Spot-check the AI word levels per language (Japanese and Chinese
   especially): they now decide when a word may come up
 - Try sessions with real deck words per language: Japanese conjugations,
   long phrases, the Auto topic
+
+## Phase 21 — Resume an interrupted listening session (2026-12-01)
+
+Like the review's "continue previous session": a listening session cut off
+by closing the screen or the app can be picked up again.
+
+- [x] `ListeningSessionProgress` in `CacheService` (user-scoped, 24 h):
+      config, scores, session errors, level, the unanswered sentence
+- [x] `ListeningSessionNotifier.saveProgress / resume / savedProgress /
+      clearProgress`; saved after every answer and on pause / close
+- [x] `ListeningRepository.signAudioUrl`: a resumed sentence gets a fresh
+      signed URL (the original expires after 6 h)
+- [x] Session screen: "continue / start new" dialog for the same language
+- [x] Strings (en/ko): listeningResumeTitle, listeningResumeMessage
+
+### Verification (2026-12-01)
+
+```
+dart format            → formatted
+flutter analyze        → No issues found
+flutter test           → 307/307 passed
+```
+
+## Phase 20 — Edit a word's definition (2026-11-30)
+
+The AI definition is the reference reviews grade against, so a learner can
+now rewrite it when theirs fits better (e.g. "no fue hasta A que B" →
+"A하고 나서야 비로소 B했다").
+
+- [x] Edit word screen: a Definition field (shown once the word has one,
+      required), saved with the spelling / language
+- [x] `VocabularyItem.definitionEdited` (column `definition_edited`):
+      `updateWord(item, definition:)` marks a changed definition as the
+      learner's; renaming keeps it and regenerates only the rest
+- [x] `generate-explanation` keeps an edited definition, and skips its write
+      when the learner rewrote the definition while it was generating
+- [x] Strings (en/ko): definitionRequired, definitionEditHelper
+
+### Verification (2026-11-30)
+
+```
+dart format lib test   → formatted
+flutter analyze        → No issues found
+flutter test           → 295/295 passed
+deno test              → not run (Deno not installed locally)
+```
+
+### Deployed (2026-11-30)
+- [x] `supabase db push` — migration `20261201000001` (saving a word sends
+      `definition_edited`; without it the save failed with PGRST204)
+- [x] `supabase functions deploy generate-explanation`
 
 ## Phase 19 — Listening practice (2026-11-30)
 

@@ -250,16 +250,27 @@ class VocabularyNotifier extends AsyncNotifier<List<VocabularyItem>>
     return item.id;
   }
 
-  /// Saves edits to a word. When the spelling or language changes, the old
-  /// AI content (which describes the previous word) is cleared and
-  /// regenerated.
-  Future<VocabularyItem> updateWord(VocabularyItem item) async {
+  /// Saves edits to a word: its spelling, language and deck from [item], and
+  /// the learner's own [definition] when given.
+  ///
+  /// When the spelling or language changes, the old AI content (which
+  /// describes the previous word) is cleared and regenerated. A definition
+  /// the learner wrote is kept through that: regenerating never replaces it.
+  Future<VocabularyItem> updateWord(
+    VocabularyItem item, {
+    String? definition,
+  }) async {
     final previous = (state.valueOrNull ?? const [])
         .where((v) => v.id == item.id)
         .firstOrNull;
     final wordChanged = previous != null &&
         (normalizeWord(previous.word) != normalizeWord(item.word) ||
             previous.language != item.language);
+    final base = previous ?? item;
+    final newDefinition = definition?.trim();
+    final definitionChanged = newDefinition != null &&
+        newDefinition.isNotEmpty &&
+        newDefinition != base.definition?.trim();
 
     final duplicate = findLocalDuplicate(
       word: item.word,
@@ -277,15 +288,17 @@ class VocabularyNotifier extends AsyncNotifier<List<VocabularyItem>>
     // Apply only the edited fields onto the latest copy: AI content that
     // arrived after the edit screen opened must not be overwritten with the
     // screen's stale (empty) snapshot.
-    final edited = (previous ?? item).copyWith(
+    final edited = base.copyWith(
       word: item.word,
       language: item.language,
       deckId: item.deckId,
+      definition: definitionChanged ? newDefinition : base.definition,
+      definitionEdited: definitionChanged || base.definitionEdited,
     );
     final toSave = wordChanged
         ? edited.copyWith(
             pronunciation: null,
-            definition: null,
+            definition: edited.definitionEdited ? edited.definition : null,
             explanation: null,
             usage: null,
             examples: null,

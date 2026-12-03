@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
 
   // 2. Load the word from the caller's own vocabulary before spending credit.
   const rowRes = await fetch(
-    `${supabaseUrl}/rest/v1/vocabulary_items?${rowFilter}&select=word,language`,
+    `${supabaseUrl}/rest/v1/vocabulary_items?${rowFilter}&select=word,language,definition,definition_edited`,
     { headers: dbHeaders },
   );
   if (!rowRes.ok) {
@@ -91,6 +91,9 @@ Deno.serve(async (req: Request) => {
   const rows = await rowRes.json();
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) return textResponse("Vocabulary item not found", 404);
+  // A definition the learner rewrote is theirs: regenerating the rest of the
+  // content (renamed word, refreshed kanji readings) must not replace it.
+  const keepDefinition = row.definition_edited === true && asText(row.definition) !== null;
 
   // 3. Generate the content. Imported words may carry an ISO code ("ja"),
   //    which used to skip the Japanese rules (IPA instead of hiragana, no
@@ -121,21 +124,25 @@ Deno.serve(async (req: Request) => {
     // Reassigned with every regeneration (spelling or language edited).
     cefr_band: bandLevel(raw.cefr_band),
   };
-  if (!explanation.definition) {
+  if (!explanation.definition && !keepDefinition) {
     console.error("AI response without definition:", content);
     return textResponse("Invalid AI response format", 502);
   }
+  const { definition, ...rest } = explanation;
+  const patch = keepDefinition ? rest : { definition, ...rest };
 
   // 5. Persist (scoped to the caller's row). The word filter skips the write
   //    if the word was renamed while generating — the content describes the
-  //    old spelling; the client regenerates for the new one.
+  //    old spelling; the client regenerates for the new one. Likewise when
+  //    the learner rewrote the definition meanwhile: their edit wins.
   const unchangedWord = `&word=eq.${encodeURIComponent(row.word)}`;
+  const definitionStillAi = keepDefinition ? "" : "&definition_edited=eq.false";
   const updateRes = await fetch(
-    `${supabaseUrl}/rest/v1/vocabulary_items?${rowFilter}${unchangedWord}`,
+    `${supabaseUrl}/rest/v1/vocabulary_items?${rowFilter}${unchangedWord}${definitionStillAi}`,
     {
       method: "PATCH",
       headers: { ...dbHeaders, Prefer: "return=representation" },
-      body: JSON.stringify(explanation),
+      body: JSON.stringify(patch),
     },
   );
 

@@ -2,8 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:unebb/core/services/cache_service.dart';
+import 'package:unebb/domain/models/listening_enums.dart';
+import 'package:unebb/domain/models/listening_item.dart';
 
 import '../helpers/fakes.dart';
+import '../helpers/listening_fakes.dart';
 
 void main() {
   late SharedPreferences prefs;
@@ -233,6 +236,87 @@ void main() {
 
       expect(restored.completedBefore, 0);
       expect(restored.completedCount, 1);
+    });
+  });
+
+  group('ListeningSessionProgress', () {
+    ListeningSessionProgress progress({DateTime? savedAt}) =>
+        ListeningSessionProgress(
+          language: 'Spanish',
+          topic: 'travel',
+          length: 5,
+          startBand: CefrBand.b1,
+          scores: const [0.625, 1.0],
+          sessionErrors: const [
+            ListeningErrorType.properNoun,
+            ListeningErrorType.tense,
+          ],
+          ability: 3.62,
+          displayBand: 3,
+          startAbility: 3.5,
+          startDisplayBand: 3,
+          answersBefore: 12,
+          lastAnswerAt: DateTime.utc(2026, 12, 1, 9),
+          unsavedCount: 1,
+          item: listeningItem(
+            'item-3',
+            target: const ListeningTarget(
+              vocabularyId: 'w3',
+              word: 'pan',
+              form: 'pan',
+              displayForm: 'pan',
+            ),
+          ),
+          sessionWords: const ['w1', 'w2', 'w3'],
+          savedAt: savedAt ?? DateTime.now(),
+        );
+
+    test('round-trips through the cache with the unanswered sentence',
+        () async {
+      final cache = CacheService(prefs)..bindToUser('user-a');
+      await cache.saveListeningProgress(progress());
+
+      final restored = CacheService(prefs).getListeningProgress()!;
+
+      expect(restored.language, 'Spanish');
+      expect(restored.topic, 'travel');
+      expect(restored.startBand, CefrBand.b1);
+      expect(restored.scores, [0.625, 1.0]);
+      expect(restored.completedCount, 2);
+      expect(restored.remainingCount, 3);
+      expect(restored.sessionErrors,
+          [ListeningErrorType.properNoun, ListeningErrorType.tense]);
+      expect(restored.ability, 3.62);
+      expect(restored.answersBefore, 12);
+      expect(restored.lastAnswerAt, DateTime.utc(2026, 12, 1, 9));
+      expect(restored.unsavedCount, 1);
+      expect(restored.item, progress().item);
+      expect(restored.item?.target?.vocabularyId, 'w3');
+      expect(restored.sessionWords, ['w1', 'w2', 'w3']);
+    });
+
+    test('progress saved before deck words has no session words', () {
+      final json = progress().toJson()..remove('session_words');
+      expect(ListeningSessionProgress.fromJson(json).sessionWords, isEmpty);
+    });
+
+    test('expired progress is dropped', () async {
+      final cache = CacheService(prefs);
+      await cache.saveListeningProgress(progress(
+        savedAt: DateTime.now().subtract(const Duration(hours: 25)),
+      ));
+
+      expect(cache.getListeningProgress(), isNull);
+      expect(prefs.getString(CacheKeys.listeningSessionProgress), isNull);
+    });
+
+    test('belongs to the signed-in user', () async {
+      final cache = CacheService(prefs)..bindToUser('user-a');
+      await cache.saveListeningProgress(progress());
+
+      final next = CacheService(prefs)..bindToUser('user-b');
+
+      expect(next.getListeningProgress(), isNull);
     });
   });
 }

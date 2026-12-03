@@ -540,7 +540,10 @@ class FakeAiExplanationService implements AiExplanationService {
     final current = vocabRepo.items.firstWhere((v) => v.id == vocabularyId);
     final updated = current.copyWith(
       pronunciation: pronunciation ?? current.pronunciation,
-      definition: 'generated definition of $word',
+      // Like the Edge Function: a definition the learner wrote is kept.
+      definition: current.definitionEdited
+          ? current.definition
+          : 'generated definition of $word',
       explanation: 'generated explanation of $word',
       usage: 'generated usage of $word',
       examples: ['generated example of $word'],

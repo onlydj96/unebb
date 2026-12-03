@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:unebb/data/repositories/providers.dart';
 import 'package:unebb/domain/models/deck.dart';
@@ -294,6 +295,51 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Vietnamese'), findsOneWidget);
     expect(find.text('Save changes'), findsOneWidget);
+  });
+
+  testWidgets('EditWordScreen saves a rewritten definition', (tester) async {
+    final item = vocab('v1', word: 'no fue hasta A que B', definition: 'A까지');
+    final repo = FakeVocabularyRepository([item]);
+    await tester.pumpWidget(await testRouterApp(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, _) => TextButton(
+            onPressed: () => context.push('/words/v1/edit'),
+            child: const Text('open'),
+          ),
+        ),
+        GoRoute(
+          path: '/words/:id/edit',
+          builder: (_, s) => EditWordScreen(wordId: s.pathParameters['id']!),
+        ),
+      ],
+      overrides: [
+        ..._offlineOverrides(words: [item]),
+        vocabularyRepositoryProvider.overrideWithValue(repo),
+      ],
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final definitionField = find.widgetWithText(TextFormField, 'Definition');
+    expect(
+      find.descendant(of: definitionField, matching: find.text('A까지')),
+      findsOneWidget,
+    );
+
+    await tester.enterText(definitionField, '');
+    await tester.tap(find.text('Save changes'));
+    await tester.pump();
+    expect(find.text('Please enter a definition'), findsOneWidget);
+
+    await tester.enterText(definitionField, 'A하고 나서야 비로소 B했다');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    expect(repo.items.single.definition, 'A하고 나서야 비로소 B했다');
+    expect(repo.items.single.definitionEdited, isTrue);
+    expect(find.text('open'), findsOneWidget);
   });
 
   // ── WordDetailScreen ───────────────────────────────────────────────────────

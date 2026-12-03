@@ -269,7 +269,7 @@ Compression and a retention policy are follow-ups (see below).
 ## Listening × Decks — Decisions (2026-12-03)
 
 See docs/LISTENING.md, "Deck words (v2)". Implemented 2026-12-03
-(tasks/PROGRESS.md, Phase 20).
+(tasks/PROGRESS.md, Phase 22).
 
 ### [DECISION-13] Listening is built from the learner's decks
 

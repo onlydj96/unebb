@@ -10,9 +10,8 @@ The level adapts after every answer.
 > (2026-11-30). **v2 — deck words** (every sentence is built around one of
 > the learner's deck words; only the languages of the learner's decks are
 > offered) is described in "Deck words (v2)" below, which states each v1
-> behaviour it changes. Both are implemented; v2 still needs its two
-> migrations and three Edge Functions deployed (tasks/PROGRESS.md,
-> Phase 20).
+> behaviour it changes. Both are implemented and deployed (v2 on
+> 2026-12-03, tasks/PROGRESS.md, Phase 22).
 
 The split of responsibilities follows docs/AI_EVALUATION.md:
 
@@ -404,10 +403,22 @@ memory are different skills, and mixing them would corrupt SM-2 scheduling.
   builds for); slow play uses the player's playback rate.
 - A failed save of an attempt does not stop the session; the summary tells the
   learner how many results were not saved.
+- Resume (like an interrupted review): the session's place is kept on the
+  device after every answer and when the app is left or the screen closed
+  (`listening_session_progress`, 24 h, one session per account). Opening a
+  session in the same language then asks "continue / start new". Continuing
+  keeps the topic, length, answers so far (for the summary) and the level
+  after the last answer; a sentence left unanswered is asked again with a
+  newly signed audio URL (plays start over), otherwise the next one is
+  generated. Nothing is kept before the first answer. With deck words (v2)
+  the progress also keeps the deck word of each sentence shown
+  (`session_words`; a sentence prepared but never heard does not count), and
+  a resumed session draws from the words at or below the level it started
+  at, the ones used so far waiting their turn.
 
 ## Deck words (v2)
 
-**Implemented 2026-12-03** (tasks/PROGRESS.md, Phase 20). Decisions:
+**Implemented 2026-12-03** (tasks/PROGRESS.md, Phase 22). Decisions:
 BACKLOG DECISION-13 … 15.
 
 Listening is built from the learner's decks. Only the languages of the

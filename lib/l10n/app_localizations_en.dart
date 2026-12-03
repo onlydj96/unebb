@@ -460,6 +460,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editWord => 'Edit Word';
 
   @override
+  String get definitionRequired => 'Please enter a definition';
+
+  @override
+  String get definitionEditHelper =>
+      'Reviews check your answers against this definition. It stays when the AI content is regenerated.';
+
+  @override
   String get saveChanges => 'Save changes';
 
   @override
@@ -914,6 +921,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get listeningAgain => 'Practice again';
+
+  @override
+  String get listeningResumeTitle => 'Continue where you left off?';
+
+  @override
+  String listeningResumeMessage(int completed, int total, String topic) {
+    return 'Last time you answered $completed of $total sentences on \"$topic\".';
+  }
 
   @override
   String get listeningErrorNegation => 'Negation';
