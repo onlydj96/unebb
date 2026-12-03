@@ -289,6 +289,8 @@ migrations             → all 21 applied to a throwaway supabase/postgres
       matches the repo (21 migrations); all 447 bands cleared. Before, A1 …
       C2: English 2 · 5 · 9 · 62 · 139 · 6, Spanish 5 · 48 · 41 · 24 · 1 · 0,
       Japanese 71 · 30 · 3 · 1 · 0 · 0
+- [x] Re-tagged by the app (20:04, all 447): English 0 · 6 · 7 · 105 · 102
+      · 3, Spanish 11 · 43 · 60 · 5 · 0 · 0, Japanese 95 · 9 · 1 · 0 · 0 · 0
 
 ## Phase 23 — Every word gets a level (2026-12-03)
 
