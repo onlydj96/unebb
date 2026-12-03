@@ -736,7 +736,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get topicAuto => 'Auto';
 
   @override
-  String listeningWordSource(int words, int decks) {
+  String listeningWordSource(int words, String level, int decks) {
     String _temp0 = intl.Intl.pluralLogic(
       words,
       locale: localeName,
@@ -749,7 +749,23 @@ class AppLocalizationsEn extends AppLocalizations {
       other: '$decks decks',
       one: '1 deck',
     );
-    return 'Sentences are built from your $_temp0 in $_temp1';
+    return 'Sentences are built from your $_temp0 at $level or below, in $_temp1';
+  }
+
+  @override
+  String listeningWordsLevelling(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count words',
+      one: '1 word',
+    );
+    return 'Checking the level of $_temp0…';
+  }
+
+  @override
+  String listeningNoWordsAtLevel(String language, String level) {
+    return 'None of your $language words is at $level or below yet. Add easier words to practise at this level.';
   }
 
   @override

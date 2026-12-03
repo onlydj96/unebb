@@ -55,12 +55,14 @@ class ListeningWordNotUsedException extends AppException {
       : super('The sentence did not contain the deck word');
 }
 
-/// Listening has no deck word to build a sentence around in [language].
+/// Listening has no deck word to build a sentence around in [language]: no
+/// word at all, or — with [level] ("B1") — none at or below that level.
 class NoListeningWordsException extends AppException {
-  const NoListeningWordsException({required this.language})
+  const NoListeningWordsException({required this.language, this.level})
       : super('No deck words in $language for listening');
 
   final String language;
+  final String? level;
 }
 
 /// Postgres SQLSTATE helpers for errors surfaced by PostgREST.

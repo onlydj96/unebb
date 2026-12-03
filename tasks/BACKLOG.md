@@ -280,10 +280,11 @@ heard*. Listening gets no word-practice features (no word quiz, review
 button, per-word verdict or word statistics) and still never writes
 `memory_states`.
 
-- The deck word may be above the level; the rest of the sentence stays at
-  it. The item's difficulty is not adjusted for the word, so the ability
-  adapts to sentences that hold the learner's own words, which is what is
-  practised.
+- Only words tagged at or below the learner's level come up (the level
+  shown when the session starts), so the whole sentence stays at the level.
+  No such word → no session; the tab says so. The item's difficulty is not
+  adjusted for the word, so the ability adapts to sentences that hold the
+  learner's own words, which is what is practised.
 - Priority when the constraints conflict: word = level > weak-spot focus >
   topic. The new default topic is "Auto".
 - Not in v2: choosing single decks, words without a deck.
@@ -293,7 +294,8 @@ button, per-word verdict or word statistics) and still never writes
 **RESOLVED 2026-12-03** — `vocabulary_items.cefr_band` holds 1–6 = A1–C2,
 the listening scale, for every language. The LLM assigns it in
 `generate-explanation`, and existing words are tagged once by a backfill.
-It is only a weight for the word picker, so an off-by-one tag does no harm.
+It decides which words may come up: only those at or below the learner's
+level, and an untagged word waits for its tag.
 
 - Rejected: letting the generation LLM choose among candidate words. The
   choice could not be explained or tested, and it breaks the rule that the
@@ -303,14 +305,17 @@ It is only a weight for the word picker, so an off-by-one tag does no harm.
 
 ### [DECISION-15] Which deck word a sentence contains
 
-**RESOLVED 2026-12-03** — A weighted lottery in the pure domain service
-`ListeningWordPicker`. Tickets = level fit (3 / 2 / 1) × study recency (×2
-when reviewed within 7 days, ×1 earlier, ×½ never) × recently heard (×½);
-unused words first, then every word in turn, never twice in a row.
-Recently studied words come up soon, and
-harder words come up as the listening level rises. The constants are first
-estimates.
+**RESOLVED 2026-12-03, revised the same day** — The pure domain service
+`ListeningWordPicker` first keeps the words tagged at or below the
+learner's level, then draws one by a weighted lottery: tickets = study
+recency (×2 when reviewed within 7 days, ×1 earlier, ×½ never) × recently
+heard (×½); unused words first, then every word in turn, never twice in a
+row. Recently studied words come up soon, and harder words join as the
+listening level rises. The constants are first estimates.
 
+- Rejected (the first version): giving words above the level fewer tickets
+  (2 one band above, 1 further) instead of leaving them out. It still put
+  hard words into low-level sentences, and the tags exist to prevent that.
 - Rejected: always the top score (the same few words every session).
 - Rejected: weak words first, which turns listening into word practice (see
   DECISION-13).

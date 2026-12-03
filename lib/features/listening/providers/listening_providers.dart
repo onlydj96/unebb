@@ -23,6 +23,7 @@ import 'package:unebb/features/auth/providers/auth_provider.dart';
 import 'package:unebb/features/auth/providers/profile_provider.dart';
 import 'package:unebb/features/decks/providers/deck_providers.dart';
 import 'package:unebb/features/vocabulary/providers/vocabulary_providers.dart';
+import 'package:unebb/features/vocabulary/providers/word_level_backfill.dart';
 
 /// The learner's listening level in a language (null before the first
 /// answer there). Refreshed by the listening tab after a session.
@@ -57,20 +58,44 @@ class ListeningWordSource {
 
   final Ref _ref;
 
-  /// The words listening can use in [language], brought up to date with the
-  /// server first, like a review session's words.
+  /// How long a session start waits for the language's words to get their
+  /// level; whatever is left is tagged in the background.
+  static const Duration levelWait = Duration(seconds: 20);
+
+  /// The deck words of [language], brought up to date with the server first,
+  /// like a review session's words. A word without a level cannot come up,
+  /// so the language's untagged words are tagged first (for at most
+  /// [levelWait]); any still untagged come back without a band.
   Future<List<ListeningWord>> pool(String language) async {
     final results = await Future.wait<Object>([
       _ref.read(vocabularyNotifierProvider.notifier).sync(),
       _ref.read(memoryStatesMapNotifierProvider.notifier).sync(),
       _ref.read(deckNotifierProvider.future),
     ]);
-    return _ref.read(listeningWordPickerProvider).pool(
-          language: language,
-          words: results[0] as List<VocabularyItem>,
-          memory: results[1] as Map<String, MemoryState>,
-          decks: results[2] as List<Deck>,
-        );
+    var words = results[0] as List<VocabularyItem>;
+    final memory = results[1] as Map<String, MemoryState>;
+    final decks = results[2] as List<Deck>;
+    final picker = _ref.read(listeningWordPickerProvider);
+
+    final untagged = [
+      for (final word
+          in picker.usableWords(language: language, decks: decks, words: words))
+        if (word.cefrBand == null) word,
+    ];
+    if (untagged.isNotEmpty) {
+      await _ref
+          .read(wordLevelBackfillProvider)
+          .ensure(untagged)
+          .timeout(levelWait, onTimeout: () {});
+      // The levels were applied to the vocabulary list.
+      words = _ref.read(vocabularyNotifierProvider).valueOrNull ?? words;
+    }
+    return picker.pool(
+      language: language,
+      decks: decks,
+      words: words,
+      memory: memory,
+    );
   }
 }
 
@@ -307,7 +332,8 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
   DateTime? _lastAnswerAt;
   List<ListeningErrorType> _weakSpots = const [];
 
-  /// The deck words of the session language, read when it starts.
+  /// The deck words that may come up in this session: those of the session
+  /// language at or below the learner's level when it started.
   List<ListeningWord> _pool = const [];
 
   /// Words of the learner's latest items before this session.
@@ -372,22 +398,28 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
     }
     if (!_isCurrent(epoch)) return;
 
-    // Every sentence is built around a deck word (docs/LISTENING.md).
-    if (pool.isEmpty) {
+    final ability = profile?.ability ??
+        _levels.initialAbility(_config.startBand ?? CefrBand.a2);
+    final displayBand = profile?.displayBand ?? _levels.bandOf(ability).level;
+
+    // Every sentence is built around a deck word at or below the learner's
+    // level as it stands when the session starts (docs/LISTENING.md).
+    final level = CefrBand.fromLevel(displayBand);
+    final eligible = _picker.eligible(pool, level);
+    if (eligible.isEmpty) {
       _fail(
-        NoListeningWordsException(language: _config.language),
+        NoListeningWordsException(
+          language: _config.language,
+          level: pool.isEmpty ? null : level.label,
+        ),
         StackTrace.current,
         retry: () => start(config),
       );
       return;
     }
-    _pool = pool;
+    _pool = eligible;
     _recentlyHeard = heard.toSet();
     _sessionWords.clear();
-
-    final ability = profile?.ability ??
-        _levels.initialAbility(_config.startBand ?? CefrBand.a2);
-    final displayBand = profile?.displayBand ?? _levels.bandOf(ability).level;
     _answersBefore = profile?.attemptCount ?? 0;
     _lastAnswerAt = profile?.lastAttemptAt;
     _weakSpots = _levels.weakSpots(recentErrors);
@@ -484,7 +516,6 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
     while (true) {
       final word = _picker.pick(
         pool: _pool,
-        itemBand: _levels.bandOf(difficulty),
         now: DateTime.now().toUtc(),
         usedInSession: _sessionWords,
         recentlyHeard: _recentlyHeard,

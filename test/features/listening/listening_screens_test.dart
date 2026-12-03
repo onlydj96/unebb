@@ -60,6 +60,13 @@ List<Override> _overrides({
 
 Finder _chip(String label) => find.widgetWithText(ChoiceChip, label);
 
+/// The "Start listening" button (a FilledButton.icon).
+ButtonStyleButton _startButton(WidgetTester tester) =>
+    tester.widget<ButtonStyleButton>(find.ancestor(
+      of: find.text('Start listening'),
+      matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+    ));
+
 /// Lets async work and the 250 ms phase transitions finish (the loading
 /// animation repeats forever, so pumpAndSettle cannot be used).
 Future<void> _settle(WidgetTester tester) async {
@@ -121,9 +128,9 @@ void main() {
             deck('en', language: 'English'), // empty
           ],
           words: [
-            vocab('a', deckId: 'ja', language: 'Japanese'),
-            vocab('b', deckId: 'es', language: 'Spanish'),
-            vocab('c', deckId: 'es', language: 'Spanish'),
+            vocab('a', deckId: 'ja', language: 'Japanese', cefrBand: 1),
+            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 1),
+            vocab('c', deckId: 'es', language: 'Spanish', cefrBand: 2),
             vocab('d', language: 'English'), // no deck
           ],
         ),
@@ -134,8 +141,10 @@ void main() {
       expect(_chip('Spanish'), findsOneWidget);
       expect(find.text('English'), findsNothing);
       expect(tester.widget<ChoiceChip>(_chip('Spanish')).selected, isTrue);
+      // A first-time learner starts at A2 unless they pick another band.
       expect(
-        find.text('Sentences are built from your 2 words in 1 deck'),
+        find.text(
+            'Sentences are built from your 2 words at A2 or below, in 1 deck'),
         findsOneWidget,
       );
 
@@ -143,9 +152,92 @@ void main() {
       await _settle(tester);
       expect(tester.widget<ChoiceChip>(_chip('Japanese')).selected, isTrue);
       expect(
-        find.text('Sentences are built from your 1 word in 1 deck'),
+        find.text(
+            'Sentences are built from your 1 word at A2 or below, in 1 deck'),
         findsOneWidget,
       );
+    });
+
+    testWidgets(
+        'words above the level do not count; without any, there is no start',
+        (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(
+          repository: FakeListeningRepository(),
+          words: [
+            vocab('a', deckId: 'es', language: 'Spanish', cefrBand: 4), // B2
+            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 5), // C1
+          ],
+        ),
+      ));
+      await _settle(tester);
+
+      expect(
+        find.text('None of your Spanish words is at A2 or below yet. '
+            'Add easier words to practise at this level.'),
+        findsOneWidget,
+      );
+      expect(_startButton(tester).enabled, isFalse);
+
+      // Starting higher makes the B2 word fit.
+      await tester.tap(find.text('B2 · Upper intermediate'));
+      await _settle(tester);
+      expect(
+        find.text(
+            'Sentences are built from your 1 word at B2 or below, in 1 deck'),
+        findsOneWidget,
+      );
+      expect(_startButton(tester).enabled, isTrue);
+    });
+
+    testWidgets('a returning learner gets the words at their shown level',
+        (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(
+          repository: FakeListeningRepository(
+            profile: const ListeningProfile(
+              language: 'Spanish',
+              ability: 3.4,
+              displayBand: 3,
+              attemptCount: 8,
+            ),
+          ),
+          words: [
+            vocab('a', deckId: 'es', language: 'Spanish', cefrBand: 3),
+            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 4),
+          ],
+        ),
+      ));
+      await _settle(tester);
+
+      expect(
+        find.text(
+            'Sentences are built from your 1 word at B1 or below, in 1 deck'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('words whose level is being checked keep the start on',
+        (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(
+          repository: FakeListeningRepository(),
+          // The tagging does not finish: both words stay untagged.
+          levels: FakeWordLevelService()..error = Exception('offline'),
+          words: [
+            vocab('a', deckId: 'es', language: 'Spanish'),
+            vocab('b', deckId: 'es', language: 'Spanish'),
+          ],
+        ),
+      ));
+      await _settle(tester);
+
+      expect(find.text('Checking the level of 2 words…'), findsOneWidget);
+      expect(find.textContaining('None of your'), findsNothing);
+      expect(_startButton(tester).enabled, isTrue);
     });
 
     testWidgets('one language is shown without a toggle, Auto topic first',

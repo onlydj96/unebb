@@ -19,8 +19,9 @@ final wordLevelBackfillProvider = Provider<WordLevelBackfill>((ref) {
 /// Assigns levels to words that have none (classify-word-levels), in the
 /// background (docs/LISTENING.md, "Word level").
 ///
-/// Listening uses a word's level only as a weight, so nothing waits for
-/// this: until it is tagged, a word counts as one band above the sentence.
+/// Listening only uses words at or below the learner's level, so a word
+/// cannot come up until it is tagged: the listening tab starts this as soon
+/// as it opens, and a session start waits a little for its language's words.
 class WordLevelBackfill {
   WordLevelBackfill(this._ref);
 

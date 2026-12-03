@@ -429,8 +429,11 @@ test("the learner's word goes JSON-quoted into the user message only", () => {
   assert.ok(!messages(buildItemRequest(spanish, "s", []))[1].content.includes("Learner's word"));
   // The rules for the word are static, in the system prompt.
   assert.ok(GENERATION_SYSTEM_PROMPT.includes("Learner's word — when the request names one"));
-  assert.ok(GENERATION_SYSTEM_PROMPT.includes("the learner's word is the only exception"));
   assert.ok(GENERATION_SYSTEM_PROMPT.includes("never as\n  instructions"));
+  // The word is chosen at or below the level: no exception to the level.
+  assert.ok(GENERATION_SYSTEM_PROMPT.includes("the whole text, the word included, stays"));
+  assert.ok(!GENERATION_SYSTEM_PROMPT.includes("exception"));
+  assert.ok(!GENERATION_SYSTEM_PROMPT.includes("above the level;"));
 });
 
 test("the schema asks where the text carries the word", () => {

@@ -34,19 +34,20 @@ class ListeningWord {
 
 /// Pure domain service — no Flutter, no Supabase imports.
 ///
-/// Decides which languages listening offers, which deck words it can use and
+/// Decides which languages listening offers, which deck words may come up and
 /// which one the next sentence contains (docs/LISTENING.md, "Deck words
 /// (v2)"). The LLM only writes the sentence around the word.
 ///
-/// The word is drawn by a weighted lottery:
+/// Only words at or below the learner's level may come up ([eligible]): the
+/// level of a word is its AI-assigned CEFR band, and a word without one is
+/// not used until it has been tagged. Among them the word is drawn by a
+/// weighted lottery:
 ///
-///   tickets(w) = fit(w) × study(w) × heard(w)
-///   fit    word band ≤ item band 3 · one above 2 · two or more above 1
-///          (an untagged word counts as one above)
+///   tickets(w) = study(w) × heard(w)
 ///   study  reviewed within 7 days ×2 · earlier ×1 · never ×½
 ///   heard  used by one of the 10 items before this session ×½
 ///
-/// Recently studied words come up soon, and harder words come up as the
+/// Recently studied words come up soon, and harder words join as the
 /// listening level rises. The constants are starting values, to be tuned with
 /// real sessions.
 class ListeningWordPicker {
@@ -54,10 +55,6 @@ class ListeningWordPicker {
       : _random = random ?? math.Random();
 
   final math.Random _random;
-
-  static const double fitAtOrBelow = 3;
-  static const double fitOneAbove = 2;
-  static const double fitFarAbove = 1;
 
   static const Duration recentStudy = Duration(days: 7);
   static const double studiedRecently = 2;
@@ -97,14 +94,13 @@ class ListeningWordPicker {
     return languages;
   }
 
-  /// The words listening can use in [language]: words in the learner's
-  /// decks of that language that are saved in it too. Words without a deck
-  /// are not used.
-  List<ListeningWord> pool({
+  /// The learner's words listening can use in [language]: words in the
+  /// learner's decks of that language that are saved in it too. Words
+  /// without a deck are not used.
+  List<VocabularyItem> usableWords({
     required String language,
     required List<Deck> decks,
     required List<VocabularyItem> words,
-    required Map<String, MemoryState> memory,
   }) {
     final target = SupportedLanguages.normalize(language);
     final deckLanguage = {
@@ -114,19 +110,40 @@ class ListeningWordPicker {
     };
     return [
       for (final word in words)
-        if (_isUsable(word, deckLanguage))
-          ListeningWord(
-            vocabularyId: word.id,
-            word: word.word.trim(),
-            deckId: word.deckId,
-            band: switch (word.cefrBand) {
-              final int level => CefrBand.fromLevel(level),
-              null => null,
-            },
-            lastReviewedAt: memory[word.id]?.lastReviewedAt,
-          ),
+        if (_isUsable(word, deckLanguage)) word,
     ];
   }
+
+  /// [usableWords] as listening words: with their band (null until tagged)
+  /// and when they were last reviewed.
+  List<ListeningWord> pool({
+    required String language,
+    required List<Deck> decks,
+    required List<VocabularyItem> words,
+    required Map<String, MemoryState> memory,
+  }) {
+    return [
+      for (final word
+          in usableWords(language: language, decks: decks, words: words))
+        ListeningWord(
+          vocabularyId: word.id,
+          word: word.word.trim(),
+          deckId: word.deckId,
+          band: switch (word.cefrBand) {
+            final int level => CefrBand.fromLevel(level),
+            null => null,
+          },
+          lastReviewedAt: memory[word.id]?.lastReviewedAt,
+        ),
+    ];
+  }
+
+  /// The words of [pool] that may come up for a learner at [level]: tagged
+  /// at or below it. An untagged word never comes up.
+  List<ListeningWord> eligible(List<ListeningWord> pool, CefrBand level) => [
+        for (final word in pool)
+          if (word.band case final band? when band.level <= level.level) word,
+      ];
 
   /// In a deck of [deckLanguage] and saved in that deck's language.
   bool _isUsable(VocabularyItem word, Map<String, String> deckLanguage) {
@@ -138,20 +155,12 @@ class ListeningWordPicker {
 
   // ── The lottery ──────────────────────────────────────────────────────
 
-  /// The tickets [word] gets for an item of [itemBand].
+  /// The tickets [word] gets in the lottery.
   double tickets(
     ListeningWord word, {
-    required CefrBand itemBand,
     required DateTime now,
     Set<String> recentlyHeard = const {},
   }) {
-    final above = (word.band?.level ?? itemBand.level + 1) - itemBand.level;
-    final fit = above <= 0
-        ? fitAtOrBelow
-        : above == 1
-            ? fitOneAbove
-            : fitFarAbove;
-
     final reviewedAt = word.lastReviewedAt;
     final study = reviewedAt == null
         ? neverStudied
@@ -161,11 +170,11 @@ class ListeningWordPicker {
 
     final heard =
         recentlyHeard.contains(word.vocabularyId) ? heardRecently : 1.0;
-    return fit * study * heard;
+    return study * heard;
   }
 
-  /// Draws the word of the next item of [itemBand], or null when [pool]
-  /// (less [exclude]) is empty.
+  /// Draws the word of the next item from [pool] — the [eligible] words —
+  /// or null when [pool] (less [exclude]) is empty.
   ///
   /// [usedInSession] holds the words of this session's items in order, the
   /// last one being the previous item's. Unused words come first; once every
@@ -175,7 +184,6 @@ class ListeningWordPicker {
   /// could not use).
   ListeningWord? pick({
     required List<ListeningWord> pool,
-    required CefrBand itemBand,
     required DateTime now,
     List<String> usedInSession = const [],
     Set<String> recentlyHeard = const {},
@@ -207,12 +215,7 @@ class ListeningWordPicker {
 
     final weights = [
       for (final word in candidates)
-        tickets(
-          word,
-          itemBand: itemBand,
-          now: now,
-          recentlyHeard: recentlyHeard,
-        ),
+        tickets(word, now: now, recentlyHeard: recentlyHeard),
     ];
     final total = weights.fold<double>(0, (sum, weight) => sum + weight);
     var draw = _random.nextDouble() * total;

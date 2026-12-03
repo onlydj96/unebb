@@ -2,9 +2,9 @@
 // classify-word-levels (docs/LISTENING.md, "Word level").
 //
 // Tags words that have no level yet — mostly words saved before levels
-// existed; new words get theirs from generate-explanation. The level is only
-// a weight for choosing listening words, so a word the model leaves out
-// simply stays untagged until a later call.
+// existed; new words get theirs from generate-explanation. Listening only
+// uses words at or below the learner's level, so a word the model leaves out
+// stays untagged — and out of listening — until a later call.
 
 import { isUuid } from "../_shared/auth.ts";
 import { normalizeLanguage } from "../_shared/language.ts";

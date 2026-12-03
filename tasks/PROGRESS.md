@@ -249,32 +249,40 @@ still never writes `memory_states`. Decisions: BACKLOG DECISION-13 … 15.
       `WordLevelBackfill` sends untagged deck words from the listening tab
       in the background; the client never writes the band
 - [x] Domain (pure Dart, unit-tested): `ListeningWordPicker` — languages
-      offered, word pool, tickets = level fit × study recency × recently
-      heard, weighted draw (unused words first, then every word in turn,
-      never twice in a row)
+      offered, word pool, only words tagged at or below the learner's level
+      (`eligible`, fixed when the session starts), tickets = study recency ×
+      recently heard, weighted draw (unused words first, then every word in
+      turn, never twice in a row)
 - [x] `generate-listening-item`: optional `vocabulary_id` (the caller's own
       word; 404 / 400 otherwise); static prompt rules for the learner's
       word; `target_form` / `target_display_form` located in the text; the
       retry also asks for a missing word and keeps the reply that has it;
       still missing → 422. `listening_items.vocabulary_id` (on delete set
       null, partial index) and `target` (migration `20261203000002`)
-- [x] App: the session reads the pool and the words of the last 10 items,
-      picks a word per item (the first and each prefetch), tries one other
-      word after a 422, stops with `NoListeningWordsException` without
-      words; the result underlines the word. Listening tab: language chips
-      from the decks (the last language first), empty state with a way to
-      the decks, "Sentences are built from your N words in M decks", Auto
-      topic first
+- [x] App: the session reads the pool (untagged words tagged first, up to
+      20 s) and the words of the last 10 items, keeps the words at or below
+      the shown level, picks one per item (the first and each prefetch),
+      tries one other word after a 422, stops with
+      `NoListeningWordsException` (naming the level) without words; the
+      result underlines the word. Listening tab: language chips from the
+      decks (the last language first), empty state with a way to the decks,
+      "Sentences are built from your N words at B1 or below, in M decks" —
+      or why there is no start ("None of your … words is at A2 or below
+      yet…", "Checking the level of N words…"), Auto topic first
 - [x] Strings (en/ko): topicAuto, listeningWordSource, listeningNoWords*,
-      listeningGoToDecks
+      listeningWordsLevelling, listeningGoToDecks
+- [x] Revised the same day: the first version only gave words above the
+      level fewer tickets (and told the generator the word could be above
+      the level); now such words never come up (BACKLOG DECISION-15)
 
 ### Verification (2026-12-03)
 
 ```
 dart format --set-exit-if-changed lib test → 0 changed
 flutter analyze        → No issues found
-flutter test           → 313/313 passed (30 new: 14 word picker, 6 session,
-                         4 listening tab, 5 word levels, 1 model)
+flutter test           → 321/321 passed (38 new: 14 word picker, 9 session,
+                         7 listening tab, 2 word source, 5 word levels,
+                         1 model)
 deno check / lint      → clean (39 files)
 deno test --allow-env supabase/functions → 113 passed (27 new)
 migrations             → all 19 applied to a throwaway supabase/postgres
@@ -289,9 +297,10 @@ OpenAI calls were made), the tab and the underline on a device.
 ### Follow-ups (need project access)
 - `supabase db push` (migrations `20261203000001`, `20261203000002`)
 - `supabase functions deploy generate-explanation classify-word-levels generate-listening-item`
-- Try sessions with real deck words per language: hard words at low
-  levels, Japanese conjugations, long phrases; spot-check the AI word levels
-  (Japanese and Chinese especially)
+- Spot-check the AI word levels per language (Japanese and Chinese
+  especially): they now decide when a word may come up
+- Try sessions with real deck words per language: Japanese conjugations,
+  long phrases, the Auto topic
 
 ## Phase 19 — Listening practice (2026-11-30)
 

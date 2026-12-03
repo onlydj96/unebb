@@ -17,8 +17,8 @@ Fields:
 - synonyms (nullable — AI generated, list)
 - collocations (nullable — AI generated, list)
 - commonMistakes (nullable — AI generated, list)
-- cefrBand (nullable — AI generated, 1–6 = A1–C2; weights which deck words
-  listening sentences use, docs/LISTENING.md)
+- cefrBand (nullable — AI generated, 1–6 = A1–C2; listening only uses deck
+  words at or below the learner's level, docs/LISTENING.md)
 - createdAt
 - updatedAt
 

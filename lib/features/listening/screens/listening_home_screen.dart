@@ -15,6 +15,7 @@ import 'package:unebb/domain/models/deck.dart';
 import 'package:unebb/domain/models/listening_enums.dart';
 import 'package:unebb/domain/models/listening_profile.dart';
 import 'package:unebb/domain/models/vocabulary_item.dart';
+import 'package:unebb/domain/services/listening_word_picker.dart';
 import 'package:unebb/features/decks/providers/deck_providers.dart';
 import 'package:unebb/features/listening/providers/listening_providers.dart';
 import 'package:unebb/features/listening/widgets/listening_labels.dart';
@@ -50,8 +51,8 @@ class _ListeningHomeScreenState extends ConsumerState<ListeningHomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Deck words without a level get one in the background; until then a
-    // word counts as one band above the sentence (docs/LISTENING.md).
+    // Deck words without a level get one in the background: until then they
+    // cannot come up in a sentence (docs/LISTENING.md, "Word level").
     ref.listenManual<AsyncValue<List<VocabularyItem>>>(
       vocabularyNotifierProvider,
       (_, next) {
@@ -143,16 +144,31 @@ class _ListeningHomeScreenState extends ConsumerState<ListeningHomeScreen> {
   }) {
     final l10n = context.l10n;
     final profileAsync = ref.watch(listeningProfileProvider(language));
-    final pool = ref.watch(listeningWordPickerProvider).pool(
+    final picker = ref.watch(listeningWordPickerProvider);
+    final pool = picker.pool(
       language: language,
       decks: decks,
       words: words,
       memory: const {},
     );
+    // The learner's level: the level shown, or the start band the first
+    // time. Only words at or below it can come up.
+    final level = switch (profileAsync) {
+      AsyncData(:final value) when value != null =>
+        CefrBand.fromLevel(value.displayBand),
+      AsyncLoading() => null,
+      _ => _startBand,
+    };
+    final eligible =
+        level == null ? const <ListeningWord>[] : picker.eligible(pool, level);
+    final levelling = pool.where((word) => word.band == null).length;
+    // Words still being levelled may turn out eligible: the session waits
+    // for them.
+    final canStart = level != null && (eligible.isNotEmpty || levelling > 0);
 
     return StepPage(
       actions: FilledButton.icon(
-        onPressed: profileAsync.isLoading ? null : () => _start(language),
+        onPressed: canStart ? () => _start(language) : null,
         icon: const Icon(Icons.headphones_rounded),
         label: Text(l10n.listeningStart),
       ),
@@ -180,11 +196,6 @@ class _ListeningHomeScreenState extends ConsumerState<ListeningHomeScreen> {
                 ),
             ],
           ),
-        const SizedBox(height: AppSpacing.sm),
-        _WordSource(
-          words: pool.length,
-          decks: {for (final word in pool) word.deckId}.length,
-        ),
         const SizedBox(height: AppSpacing.lg),
         switch (profileAsync) {
           AsyncData(:final value) when value != null =>
@@ -200,6 +211,16 @@ class _ListeningHomeScreenState extends ConsumerState<ListeningHomeScreen> {
               onSelected: (band) => setState(() => _startBand = band),
             ),
         },
+        if (level != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          _WordSource(
+            language: language,
+            level: level,
+            words: eligible.length,
+            decks: {for (final word in eligible) word.deckId}.length,
+            levelling: levelling,
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         SectionLabel(l10n.listeningTopic),
         const SizedBox(height: AppSpacing.sm),
@@ -249,32 +270,74 @@ class _ListeningHomeScreenState extends ConsumerState<ListeningHomeScreen> {
   }
 }
 
-/// Where the sentences' words come from: the language's decks.
+/// Which words the sentences can use: the language's deck words at or below
+/// the learner's level — or why there are none yet.
 class _WordSource extends StatelessWidget {
-  const _WordSource({required this.words, required this.decks});
+  const _WordSource({
+    required this.language,
+    required this.level,
+    required this.words,
+    required this.decks,
+    required this.levelling,
+  });
 
+  final String language;
+  final CefrBand level;
+
+  /// Words at or below [level], and the decks they are in.
   final int words;
   final int decks;
 
+  /// Words whose level is still being checked.
+  final int levelling;
+
   @override
   Widget build(BuildContext context) {
-    final style =
-        AppTypography.bodySmall.copyWith(color: AppColors.textSecondary);
-    return Row(
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(
-          Icons.style_outlined,
-          size: 16,
-          color: AppColors.textSecondary,
-        ),
-        const SizedBox(width: AppSpacing.xs + 2),
-        Expanded(
-          child: Text(
-            context.l10n.listeningWordSource(words, decks),
-            style: style,
+        if (words > 0)
+          _line(
+            Icons.style_outlined,
+            l10n.listeningWordSource(words, level.label, decks),
+            AppColors.textSecondary,
+          )
+        else if (levelling == 0)
+          _line(
+            Icons.info_outline_rounded,
+            l10n.listeningNoWordsAtLevel(language, level.label),
+            AppColors.ochreDeep,
           ),
-        ),
+        if (levelling > 0)
+          _line(
+            Icons.hourglass_empty_rounded,
+            l10n.listeningWordsLevelling(levelling),
+            AppColors.textSecondary,
+          ),
       ],
+    );
+  }
+
+  Widget _line(IconData icon, String text, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 16, color: color),
+          ),
+          const SizedBox(width: AppSpacing.xs + 2),
+          Expanded(
+            child: Text(
+              text,
+              style: AppTypography.bodySmall.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

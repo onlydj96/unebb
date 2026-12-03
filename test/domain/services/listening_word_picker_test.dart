@@ -43,9 +43,18 @@ class _FixedRandom implements math.Random {
 final _appointment =
     _word('appointment', band: CefrBand.a2, reviewedDaysAgo: 1);
 final _deadline = _word('deadline', band: CefrBand.b1, reviewedDaysAgo: 5);
+final _reserve = _word('reserve', band: CefrBand.a1, reviewedDaysAgo: 21);
 final _negotiate = _word('negotiate', band: CefrBand.b2, reviewedDaysAgo: 21);
 final _ambiguous = _word('ambiguous', band: CefrBand.c1);
-final _example = [_appointment, _deadline, _negotiate, _ambiguous];
+final _untagged = _word('deal', reviewedDaysAgo: 1);
+final _all = [
+  _appointment,
+  _deadline,
+  _reserve,
+  _negotiate,
+  _ambiguous,
+  _untagged,
+];
 
 void main() {
   final picker = ListeningWordPicker();
@@ -83,66 +92,79 @@ void main() {
         deck('ja-old', language: 'ja'),
         deck('en', language: 'English'),
       ];
+      final words = [
+        vocab('a', word: ' 友達 ', deckId: 'ja', language: 'Japanese'),
+        vocab('b', deckId: 'ja-old', language: 'ja', cefrBand: 2),
+        vocab('c', deckId: 'ja', language: 'English'), // another language
+        vocab('d', deckId: 'en', language: 'English'),
+        vocab('e', language: 'Japanese'), // no deck
+      ];
       final reviewed = DateTime.utc(2026, 12, 1);
       final pool = picker.pool(
         language: 'Japanese',
         decks: decks,
-        words: [
-          vocab('a', word: ' 友達 ', deckId: 'ja', language: 'Japanese'),
-          vocab('b', deckId: 'ja-old', language: 'ja', cefrBand: 2),
-          vocab('c', deckId: 'ja', language: 'English'), // another language
-          vocab('d', deckId: 'en', language: 'English'),
-          vocab('e', language: 'Japanese'), // no deck
-        ],
+        words: words,
         memory: {'b': memory('b', lastReviewedAt: reviewed)},
       );
 
       expect(pool.map((w) => w.vocabularyId), ['a', 'b']);
       expect(pool.first.word, '友達');
+      expect(pool.first.deckId, 'ja');
       expect(pool.first.band, isNull);
       expect(pool.first.lastReviewedAt, isNull);
       expect(pool.last.band, CefrBand.a2);
       expect(pool.last.lastReviewedAt, reviewed);
+      expect(
+        picker
+            .usableWords(language: 'Japanese', decks: decks, words: words)
+            .map((w) => w.id),
+        ['a', 'b'],
+      );
+    });
+  });
+
+  group('words that may come up', () {
+    List<String> eligibleAt(CefrBand level) => [
+          for (final word in picker.eligible(_all, level)) word.vocabularyId,
+        ];
+
+    test('only words tagged at or below the level', () {
+      expect(eligibleAt(CefrBand.a1), ['reserve']);
+      expect(eligibleAt(CefrBand.b1), ['appointment', 'deadline', 'reserve']);
+      expect(
+        eligibleAt(CefrBand.b2),
+        ['appointment', 'deadline', 'reserve', 'negotiate'],
+      );
+    });
+
+    test('a word without a level never comes up, whatever the level', () {
+      expect(eligibleAt(CefrBand.c2), isNot(contains('deal')));
+      expect(eligibleAt(CefrBand.c2), hasLength(5));
     });
   });
 
   group('tickets', () {
-    double tickets(ListeningWord word, CefrBand band, {Set<String>? heard}) =>
-        picker.tickets(word,
-            itemBand: band, now: _now, recentlyHeard: heard ?? const {});
+    double tickets(ListeningWord word, {Set<String>? heard}) =>
+        picker.tickets(word, now: _now, recentlyHeard: heard ?? const {});
 
-    test('the documented example at band B1', () {
-      expect(tickets(_appointment, CefrBand.b1), 6);
-      expect(tickets(_deadline, CefrBand.b1, heard: {'deadline'}), 3);
-      expect(tickets(_negotiate, CefrBand.b1), 2);
-      expect(tickets(_ambiguous, CefrBand.b1), 0.5);
-    });
-
-    test('harder words get more tickets as the level rises', () {
-      expect(tickets(_negotiate, CefrBand.b2), 3);
-      expect(tickets(_ambiguous, CefrBand.b2), 1);
-      expect(tickets(_ambiguous, CefrBand.c1), 1.5);
-    });
-
-    test('an untagged word counts as one band above the item', () {
-      final untagged = _word('x', reviewedDaysAgo: 2);
-      expect(tickets(untagged, CefrBand.a1), 4); // 2 × 2
-      expect(tickets(untagged, CefrBand.c2), 4);
+    test('the documented example', () {
+      expect(tickets(_appointment), 2); // reviewed yesterday
+      expect(tickets(_deadline, heard: {'deadline'}), 1); // 2 × ½
+      expect(tickets(_reserve), 1); // three weeks ago
+      expect(tickets(_ambiguous), 0.5); // never reviewed
+      expect(tickets(_ambiguous, heard: {'ambiguous'}), 0.25);
     });
 
     test('a review exactly 7 days ago is still recent', () {
-      expect(
-          tickets(
-              _word('x', band: CefrBand.a1, reviewedDaysAgo: 7), CefrBand.a1),
-          6);
-      expect(
-          tickets(
-              _word('x', band: CefrBand.a1, reviewedDaysAgo: 8), CefrBand.a1),
-          3);
+      expect(tickets(_word('x', reviewedDaysAgo: 7)), 2);
+      expect(tickets(_word('x', reviewedDaysAgo: 8)), 1);
     });
   });
 
   group('drawing a word', () {
+    // The words that may come up at B1.
+    final b1 = picker.eligible(_all, CefrBand.b1);
+
     ListeningWord? draw(
       List<double> values, {
       List<ListeningWord>? pool,
@@ -151,8 +173,7 @@ void main() {
       Set<String> exclude = const {},
     }) {
       return ListeningWordPicker(random: _FixedRandom(values)).pick(
-        pool: pool ?? _example,
-        itemBand: CefrBand.b1,
+        pool: pool ?? b1,
         now: _now,
         usedInSession: used,
         recentlyHeard: heard,
@@ -161,13 +182,13 @@ void main() {
     }
 
     test('in proportion to the tickets', () {
-      // Not heard recently, deadline gets 6 too: 6 · 6 · 2 · 0.5 of 14.5.
+      // Not heard recently, deadline gets 2 too: 2 · 2 · 1 of 5.
       expect(draw([0.0])?.vocabularyId, 'appointment');
-      expect(draw([0.41])?.vocabularyId, 'appointment'); // 5.9
-      expect(draw([0.42])?.vocabularyId, 'deadline'); // 6.1
-      expect(draw([0.82])?.vocabularyId, 'deadline'); // 11.9
-      expect(draw([0.84])?.vocabularyId, 'negotiate'); // 12.2
-      expect(draw([0.99])?.vocabularyId, 'ambiguous'); // 14.4
+      expect(draw([0.39])?.vocabularyId, 'appointment'); // 1.95
+      expect(draw([0.41])?.vocabularyId, 'deadline'); // 2.05
+      expect(draw([0.79])?.vocabularyId, 'deadline'); // 3.95
+      expect(draw([0.81])?.vocabularyId, 'reserve'); // 4.05
+      expect(draw([0.99])?.vocabularyId, 'reserve'); // 4.95
     });
 
     test('over many draws the odds follow the tickets', () {
@@ -176,58 +197,48 @@ void main() {
       const draws = 20000;
       for (var i = 0; i < draws; i++) {
         final word = picker.pick(
-          pool: _example,
-          itemBand: CefrBand.b1,
+          pool: b1,
           now: _now,
           recentlyHeard: {'deadline'},
         )!;
         counts[word.vocabularyId] = (counts[word.vocabularyId] ?? 0) + 1;
       }
-      // 6 : 3 : 2 : 0.5 of 11.5 — appointment about half the time.
-      expect(counts['appointment']! / draws, closeTo(6 / 11.5, 0.02));
-      expect(counts['deadline']! / draws, closeTo(3 / 11.5, 0.02));
-      expect(counts['negotiate']! / draws, closeTo(2 / 11.5, 0.02));
-      expect(counts['ambiguous']! / draws, closeTo(0.5 / 11.5, 0.01));
+      // 2 : 1 : 1 of 4 — appointment half the time.
+      expect(counts['appointment']! / draws, closeTo(0.5, 0.02));
+      expect(counts['deadline']! / draws, closeTo(0.25, 0.02));
+      expect(counts['reserve']! / draws, closeTo(0.25, 0.02));
     });
 
     test('a word used in this session waits until every word was used', () {
       expect(
         draw([0.0], used: ['appointment', 'deadline'])?.vocabularyId,
-        'negotiate',
-      );
-      expect(
-        draw([0.99], used: ['appointment', 'deadline', 'negotiate'])
-            ?.vocabularyId,
-        'ambiguous',
+        'reserve',
       );
     });
 
     test('then words repeat in turn, never twice in a row', () {
-      final used = ['appointment', 'deadline', 'negotiate', 'ambiguous'];
-      // Everything used once: anything but the previous word (ambiguous),
-      // 6 · 6 · 2 of 14.
-      expect(draw([0.99], used: used)?.vocabularyId, 'negotiate');
-      // appointment and deadline twice, the others once: the least used
-      // come first, even against appointment's many tickets.
+      final used = ['appointment', 'deadline', 'reserve'];
+      // Everything used once: anything but the previous word (reserve),
+      // 2 · 2 of 4.
+      expect(draw([0.99], used: used)?.vocabularyId, 'deadline');
+      // appointment and deadline twice, reserve once: the least used come
+      // first, even against appointment's tickets.
       expect(
         draw([0.0], used: [...used, 'appointment', 'deadline'])?.vocabularyId,
-        'negotiate',
+        'reserve',
       );
     });
 
     test('a single word may repeat', () {
-      final only = [_deadline];
       expect(
-        draw([0.5], pool: only, used: ['deadline', 'deadline'])?.vocabularyId,
+        draw([0.5], pool: [_deadline], used: ['deadline', 'deadline'])
+            ?.vocabularyId,
         'deadline',
       );
     });
 
     test('an excluded word never comes up', () {
-      expect(
-        draw([0.0], exclude: {'appointment'})?.vocabularyId,
-        'deadline',
-      );
+      expect(draw([0.0], exclude: {'appointment'})?.vocabularyId, 'deadline');
       expect(draw([0.0], pool: [_deadline], exclude: {'deadline'}), isNull);
     });
 

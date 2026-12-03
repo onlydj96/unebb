@@ -427,6 +427,68 @@ void main() {
       );
     });
 
+    test('only words at or below the learner\'s level come up', () async {
+      final env = _Env(pools: {
+        'Spanish': const [
+          ListeningWord(vocabularyId: 'a1', word: 'a1', band: CefrBand.a1),
+          ListeningWord(vocabularyId: 'b1', word: 'b1', band: CefrBand.b1),
+          ListeningWord(vocabularyId: 'b2', word: 'b2', band: CefrBand.b2),
+          ListeningWord(vocabularyId: 'new', word: 'new'), // not tagged yet
+        ],
+      });
+      await env.start(length: 4, startBand: CefrBand.b1);
+      for (var i = 0; i < 3; i++) {
+        env.notifier.skip();
+        await env.notifier.next();
+        await pumpEventQueue();
+      }
+
+      expect(env.requestedWords, hasLength(4));
+      expect(env.requestedWords.toSet(), {'a1', 'b1'});
+    });
+
+    test('a returning learner\'s shown level decides, for the whole session',
+        () async {
+      final env = _Env(
+        profile: const ListeningProfile(
+          language: 'Spanish',
+          ability: 2.5,
+          displayBand: 2,
+          attemptCount: 20,
+        ),
+        pools: {
+          'Spanish': const [
+            ListeningWord(vocabularyId: 'a2', word: 'a2', band: CefrBand.a2),
+            ListeningWord(vocabularyId: 'b1', word: 'b1', band: CefrBand.b1),
+          ],
+        },
+      );
+      await env.start(length: 2, startBand: null);
+
+      expect(env.requestedWords, ['a2', 'a2']);
+    });
+
+    test(
+        'without a word at the level nothing is generated, and the level '
+        'is named', () async {
+      final env = _Env(pools: {
+        'Spanish': const [
+          ListeningWord(vocabularyId: 'c1', word: 'c1', band: CefrBand.c1),
+          ListeningWord(vocabularyId: 'new', word: 'new'),
+        ],
+      });
+      await env.start(startBand: CefrBand.a2);
+
+      expect(env.ai.generated, isEmpty);
+      expect(env.state.phase, ListeningPhase.error);
+      expect(
+        env.state.error,
+        isA<NoListeningWordsException>()
+            .having((e) => e.language, 'language', 'Spanish')
+            .having((e) => e.level, 'level', 'A2'),
+      );
+    });
+
     test('a failed read of the recent words does not stop the session',
         () async {
       final env = _Env();

@@ -412,9 +412,10 @@ BACKLOG DECISION-13 … 15.
 
 Listening is built from the learner's decks. Only the languages of the
 learner's decks are offered, and every sentence contains one of the
-learner's own words. Word study and listening stay two separate skills and
-meet only in *what is heard*: a word reviewed this week soon comes up in a
-sentence, and harder words come up as the listening level rises.
+learner's own words — only words at or below the learner's level. Word
+study and listening stay two separate skills and meet only in *what is
+heard*: a word reviewed this week soon comes up in a sentence, and harder
+words join as the listening level rises.
 
 Listening stays listening practice. v2 adds **no** word practice to it: no
 word quiz, no review button, no "caught / missed your word" verdict and no
@@ -427,7 +428,8 @@ when a word was last reviewed.
 |---|---|
 | Which languages are offered | **App** — from the learner's decks |
 | Which deck word the next sentence contains | **App** — `ListeningWordPicker` (pure Dart, unit-tested, random source injected) |
-| A word's level (CEFR band) | LLM (`generate-explanation`), once per word — only a weight for the picker |
+| A word's level (CEFR band) | LLM (`generate-explanation`, `classify-word-levels`), once per word |
+| Which words may come up | **App** — those at or below the learner's level (`ListeningWordPicker.eligible`) |
 | Writing the sentence around the word | LLM (`generate-listening-item`) |
 | Whether the word is in the sentence | `generate-listening-item`, deterministic check |
 
@@ -436,7 +438,9 @@ when a word was last reviewed.
 ```text
 Listening tab: language (from the decks) · topic (Auto by default) · session length
   ↓
-session start: word pool of the language · words used by the last 10 items
+session start: word pool of the language (untagged words tagged first, ≤ 20 s)
+               · words used by the last 10 items
+               → the words at or below the learner's level, kept for the session
   ↓
 for every item (the first one and each prefetch):
   ListeningLevelService.specFor(ability)          → spec (as v1)
@@ -494,48 +498,58 @@ another language than its deck is left out). Languages are compared after
   The listening tab sends untagged deck words in the background
   (`WordLevelBackfill`: 50 per call, each word once per app run).
 - The app never writes the band: it is left out of word updates.
-- NULL until tagged; the picker then counts the word as one band above the
-  item.
-- It is only a weight: an off-by-one tag changes how often a word comes up,
-  nothing else. It is not shown in the app.
+- NULL until tagged, and an untagged word never comes up. A session start
+  waits up to 20 s (`ListeningWordSource.levelWait`) for its language's
+  untagged words to be tagged; any left over stay out of that session.
+- The band decides which words may come up, so a wrong tag lets a word in
+  too early or keeps it out too long. It is not shown in the app yet.
 
 ### Picking the word (`ListeningWordPicker`)
 
-A weighted lottery: each candidate gets tickets, and one is drawn with a
-probability proportional to its tickets. Always taking the top score would
-replay the same few words; the lottery lets every word come up now and then.
+First a filter, then a weighted lottery. Only words tagged at or below the
+learner's level may come up — a word above it never does, however few
+words are left. Among them, each candidate gets tickets and one is drawn
+with a probability proportional to its tickets. Always taking the top score
+would replay the same few words; the lottery lets every word come up now
+and then.
 
 ```text
-candidates  the words used least so far in this session (unused words
-            first, then every word in turn), never the previous item's word
-            while the pool has 2+ words
+eligible    the pool's words tagged at or below the learner's level: the
+            level shown when the session starts (the chosen start band the
+            first time), kept for the whole session
+candidates  the eligible words used least so far in this session (unused
+            words first, then every word in turn), never the previous item's
+            word while there are 2+
 
-tickets(w) = fit(w) × study(w) × heard(w)
+tickets(w) = study(w) × heard(w)
 
-fit     word band ≤ item band          3
-        word band = item band + 1      2     (untagged words count as + 1)
-        word band ≥ item band + 2      1
 study   last reviewed ≤ 7 days ago     × 2
         reviewed earlier               × 1
         never reviewed                 × ½
 heard   used by one of the 10 items before this session   × ½   (≈ the previous session)
         otherwise                                         × 1
-
-item band  the band of the item's difficulty d (see "Spec for a difficulty")
 ```
 
-Example, item band B1:
+Example, learner at B1:
 
 | Word | Band | Situation | Tickets |
 |---|---|---|---|
-| appointment | A2 | reviewed yesterday | 3 × 2 = 6 |
-| deadline | B1 | reviewed 5 days ago, used in the previous session | 3 × 2 × ½ = 3 |
-| negotiate | B2 | reviewed 3 weeks ago | 2 × 1 = 2 |
-| ambiguous | C1 | never reviewed | 1 × ½ = 0.5 |
+| appointment | A2 | reviewed yesterday | 2 |
+| deadline | B1 | reviewed 5 days ago, used in the previous session | 2 × ½ = 1 |
+| reserve | A1 | reviewed 3 weeks ago | 1 |
+| negotiate | B2 | reviewed 3 weeks ago | — above the level |
+| ambiguous | C1 | never reviewed | — above the level |
+| deal | — | not tagged yet | — |
 
-appointment is drawn about half the time, ambiguous about once in 23 draws.
-At band B2, negotiate rises to 3 tickets and ambiguous to 1, so harder words
-come up as the level rises.
+appointment is drawn half the time, deadline and reserve a quarter each.
+negotiate joins once the learner reaches B2, ambiguous at C1: harder words
+come in as the level rises.
+
+- The level is fixed when the session starts because the shown level moves
+  with hysteresis and can change during a session; a change applies from
+  the next session. (Within a session the item's own band can sit one below
+  the shown level for a while after a drop; the words stay those of the
+  level the session started at.)
 
 - "Last reviewed" is `memory_states.last_reviewed_at` (no row = never
   reviewed), read only.
@@ -549,10 +563,11 @@ come up as the level rises.
   (both required), then the weak-spot focus, then the topic.
 - The word appears once, in whatever form the sentence needs (go → went,
   食べる → 食べました).
-- The word may be above the level; everything else stays at it. The v1 rule
-  "no word or structure above the level" gets this one exception. The item's
-  difficulty is not adjusted for the word: every sentence now holds one of
-  the learner's words, so the ability adapts to exactly what is practised.
+- The word is at or below the learner's level, so the v1 rule "no word or
+  structure above the level" holds for the whole text, the word included.
+  The item's difficulty is not adjusted for the word: every sentence now
+  holds one of the learner's words, so the ability adapts to exactly what
+  is practised.
 - The topic bends to the word, never the reverse. A new first topic preset,
   **Auto**, is the default; it is sent as "whatever everyday subject suits
   the learner's word". The v1 presets and the custom topic stay.
@@ -618,14 +633,22 @@ intact: `vocabulary_id` becomes NULL and `target.word` keeps the text.
 
 - Listening tab: language chips from the decks with the selection rules
   above (`ListeningRepository.lastLanguage` gives the last answer's
-  language), the empty state, the line "Sentences are built from your N
-  words in M decks", and topic chips with Auto first.
+  language), the empty state, and topic chips with Auto first. Under the
+  level (or the start band picker) a line tells which words the sentences
+  can use, for the level shown — or chosen, the first time:
+  - "Sentences are built from your N words at B1 or below, in M decks"
+  - none at that level: "None of your Spanish words is at A2 or below yet.
+    Add easier words to practise at this level." — and no start button
+  - words still being levelled: "Checking the level of N words…" (the start
+    stays on: the session waits for them)
 - Session: at the start the pool (`ListeningWordSource`: vocabulary, memory
-  states and decks, synced like a review session) and the recently heard
-  words (`recentWordIds`) are read; no word in the language →
-  `NoListeningWordsException` (error view with retry). A word is picked for
-  every item (the first and each prefetch) and sent with the request; on a
-  422 (`ListeningWordNotUsedException`) one other word is tried.
+  states and decks, synced like a review session, untagged words tagged
+  first) and the recently heard words (`recentWordIds`) are read, and the
+  words at or below the shown level are kept. None →
+  `NoListeningWordsException` (with the level when the language has words;
+  error view with retry). A word is picked for every item (the first and
+  each prefetch) and sent with the request; on a 422
+  (`ListeningWordNotUsedException`) one other word is tried.
 - Result: the deck word is underlined in the original (`display_form`, or
   `form` when there is no display text). The rest of the result, the
   session summary and the level update stay as in v1.
@@ -635,6 +658,8 @@ intact: `vocabulary_id` becomes NULL and `target.word` keeps the text.
 | Situation | Behaviour |
 |---|---|
 | No deck with a usable word | Empty state; nothing to start |
+| Words in the language, but none at or below the learner's level | The tab says so and offers no start; a higher start band (first time) or easier words make it possible. A word above the level is never used instead |
+| Words whose level is not known yet | Not used. The tab shows "Checking the level of N words…"; a session start waits up to 20 s for them |
 | Fewer words than sentences in the session | The session runs; words repeat once every word has been used |
 | Only never-reviewed words | Used normally (all are at × ½, so their relative odds do not change) |
 | A word saved in another language than its deck, or a word without a deck | Not used |
@@ -649,5 +674,6 @@ intact: `vocabulary_id` becomes NULL and `target.word` keeps the text.
   learner's own words.
 - Manual level reset; listening statistics screen.
 - Deck words: choosing single decks, using words without a deck, showing a
-  word's level on its card; tuning the word-picker constants on real
-  sessions.
+  word's level on its card and letting the learner correct it (the level
+  decides when a word may come up); tuning the word-picker constants on
+  real sessions.
