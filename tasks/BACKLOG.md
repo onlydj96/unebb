@@ -266,12 +266,63 @@ Compression and a retention policy are follow-ups (see below).
 
 ---
 
+## Listening × Decks — Decisions (2026-12-03)
+
+See docs/LISTENING.md, "Deck words (v2)". Specified, not implemented yet.
+
+### [DECISION-13] Listening is built from the learner's decks
+
+**RESOLVED 2026-12-03** — Every listening sentence contains one word from
+the learner's decks in the session language. Only the languages of decks
+that hold words are offered. Word study and listening meet only in *what is
+heard*. Listening gets no word-practice features (no word quiz, review
+button, per-word verdict or word statistics) and still never writes
+`memory_states`.
+
+- The deck word may be above the level; the rest of the sentence stays at
+  it. The item's difficulty is not adjusted for the word, so the ability
+  adapts to sentences that hold the learner's own words, which is what is
+  practised.
+- Priority when the constraints conflict: word = level > weak-spot focus >
+  topic. The new default topic is "Auto".
+- Not in v2: choosing single decks, words without a deck.
+
+### [DECISION-14] A level per word
+
+**RESOLVED 2026-12-03** — `vocabulary_items.cefr_band` holds 1–6 = A1–C2,
+the listening scale, for every language. The LLM assigns it in
+`generate-explanation`, and existing words are tagged once by a backfill.
+It is only a weight for the word picker, so an off-by-one tag does no harm.
+
+- Rejected: letting the generation LLM choose among candidate words. The
+  choice could not be explained or tested, and it breaks the rule that the
+  app decides what is practised and the LLM only writes.
+- Rejected: manual tagging, and per-language frequency lists (data to
+  maintain for ten languages).
+
+### [DECISION-15] Which deck word a sentence contains
+
+**RESOLVED 2026-12-03** — A weighted lottery in the pure domain service
+`ListeningWordPicker`. Tickets = level fit (3 / 2 / 1) × study recency (×2
+when reviewed within 7 days, ×1 earlier, ×½ never) × recently heard (×½),
+with no repeat within a session. Recently studied words come up soon, and
+harder words come up as the listening level rises. The constants are first
+estimates.
+
+- Rejected: always the top score (the same few words every session).
+- Rejected: weak words first, which turns listening into word practice (see
+  DECISION-13).
+
+---
+
 ## FUTURE — Post-MVP
 
 - Listening: voice answers (STT); add unknown words from a sentence to a
   deck; compressed audio (Opus/MP3) and audio retention; a shared item bank
   across learners (cuts TTS/LLM cost per learner); manual level reset and a
   listening statistics screen; tune the level-model constants on real data
+- Listening deck words (after v2): choose single decks, use words without a
+  deck, show a word's level on its card, tune the word-picker constants
 
 These items are acknowledged but intentionally deferred.
 

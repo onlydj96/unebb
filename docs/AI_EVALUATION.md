@@ -22,6 +22,9 @@ The LLM may:
 - generate concise learning feedback
 - generate example sentences
 - explain vocabulary usage
+- classify a word's level (CEFR band A1–C2) while explaining it — planned
+  for listening v2, where it only weights which words come up
+  (docs/LISTENING.md, "Deck words (v2)")
 
 The LLM must NOT:
 
@@ -247,3 +250,7 @@ Listening practice (docs/LISTENING.md) follows the same rule.
   accepted; paraphrases count.
 - The app computes the score (weighted mean of the verdicts) and the new
   ability (`ListeningLevelService`). The LLM never sees or sets the level.
+- v2 (planned, docs/LISTENING.md "Deck words (v2)"): the app also picks the
+  deck word each sentence must contain (`ListeningWordPicker`). The LLM
+  writes the sentence around it and reports where the word is, and the
+  function checks that it is there.

@@ -271,3 +271,8 @@ Storage bucket `listening-audio` (private): `<user_id>/<item_id>.wav`.
 All three tables use Row Level Security (`auth.uid() = user_id`); items are
 written by the `generate-listening-item` Edge Function, attempts and
 profiles only through `record_listening_attempt`.
+
+v2 (planned, docs/LISTENING.md "Deck words (v2)") adds
+`vocabulary_items.cefr_band` (1–6 = A1–C2, AI-assigned) and
+`listening_items.vocabulary_id` / `target` (the deck word a sentence was
+built around).
