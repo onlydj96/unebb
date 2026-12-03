@@ -292,9 +292,25 @@ migrations             → all 19 applied to a throwaway supabase/postgres
 Not verified: the three changed or new prompts against the models (no
 OpenAI calls were made), the tab and the underline on a device.
 
-### Follow-ups (need project access)
-- `supabase db push` (migrations `20261203000001`, `20261203000002`)
-- `supabase functions deploy generate-explanation classify-word-levels generate-listening-item`
+### Merged with fix/memory-model-v2 (2026-12-03)
+- [x] Phases 20 and 21 below came in with the merge. `generate-explanation`
+      keeps a learner-edited definition (Phase 20) and assigns `cefr_band`:
+      the band goes with the rest of the content either way
+- [x] Resume (Phase 21) keeps the deck words:
+      `ListeningSessionProgress.sessionWords` holds the word of each sentence
+      shown (a sentence prepared but never heard does not count); a resumed
+      session draws from the words at or below the level it started at
+- [x] `flutter test` 347/347, `deno test` 113 passed, check / lint clean
+
+### Deployed (2026-12-03)
+- [x] `supabase db push --remote` — migrations `20261203000001`,
+      `20261203000002`; the history matches the repo (20 migrations)
+- [x] `supabase functions deploy classify-word-levels generate-listening-item`
+      (v1, v3), then `generate-explanation` (v11) after the merge: production
+      ran Phase 20's version, which main alone would have undone. All three
+      verify JWTs; anonymous calls get 401
+
+### Follow-ups
 - Spot-check the AI word levels per language (Japanese and Chinese
   especially): they now decide when a word may come up
 - Try sessions with real deck words per language: Japanese conjugations,

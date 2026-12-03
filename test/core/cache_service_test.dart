@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:unebb/core/services/cache_service.dart';
 import 'package:unebb/domain/models/listening_enums.dart';
+import 'package:unebb/domain/models/listening_item.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/listening_fakes.dart';
@@ -257,7 +258,16 @@ void main() {
           answersBefore: 12,
           lastAnswerAt: DateTime.utc(2026, 12, 1, 9),
           unsavedCount: 1,
-          item: listeningItem('item-3'),
+          item: listeningItem(
+            'item-3',
+            target: const ListeningTarget(
+              vocabularyId: 'w3',
+              word: 'pan',
+              form: 'pan',
+              displayForm: 'pan',
+            ),
+          ),
+          sessionWords: const ['w1', 'w2', 'w3'],
           savedAt: savedAt ?? DateTime.now(),
         );
 
@@ -280,7 +290,14 @@ void main() {
       expect(restored.answersBefore, 12);
       expect(restored.lastAnswerAt, DateTime.utc(2026, 12, 1, 9));
       expect(restored.unsavedCount, 1);
-      expect(restored.item, listeningItem('item-3'));
+      expect(restored.item, progress().item);
+      expect(restored.item?.target?.vocabularyId, 'w3');
+      expect(restored.sessionWords, ['w1', 'w2', 'w3']);
+    });
+
+    test('progress saved before deck words has no session words', () {
+      final json = progress().toJson()..remove('session_words');
+      expect(ListeningSessionProgress.fromJson(json).sessionWords, isEmpty);
     });
 
     test('expired progress is dropped', () async {

@@ -386,131 +386,6 @@ void main() {
     expect(env.ai.evaluated, isEmpty);
   });
 
-  group('resume', () {
-    test('nothing is saved before the first answer', () async {
-      final env = _Env();
-      await env.start();
-
-      await env.notifier.saveProgress(); // app paused
-      expect(env.saved, isNull);
-    });
-
-    test('each answer saves the place; resuming goes on with the next sentence',
-        () async {
-      final env = _Env();
-      await env.start(length: 3);
-      await env.notifier.submit('first');
-      await pumpEventQueue();
-
-      final progress = env.saved!;
-      expect(progress.language, 'Spanish');
-      expect(progress.topic, 'travel');
-      expect(progress.completedCount, 1);
-      expect(progress.remainingCount, 2);
-      expect(progress.ability, env.state.ability);
-      expect(progress.startAbility, 3.5);
-      expect(progress.sessionErrors, [ListeningErrorType.properNoun]);
-      // Answered: the next sentence is a new one.
-      expect(progress.item, isNull);
-
-      final next = _Env();
-      await next.resume(progress);
-
-      final state = next.state;
-      expect(state.phase, ListeningPhase.answering);
-      expect(state.index, 1);
-      expect(state.length, 3);
-      expect(state.scores, progress.scores);
-      // The level goes on from the last answer; the summary compares with
-      // where the session started.
-      expect(state.ability, progress.ability);
-      expect(state.startAbility, 3.5);
-      expect(next.ai.generated.first.topic, 'travel');
-      expect(next.ai.generated.first.nativeLanguage, 'Korean');
-
-      // Finish: the summary covers the whole session, the place is cleared.
-      await next.answerAndNext('second');
-      next.notifier.skip();
-      await next.notifier.next();
-      await pumpEventQueue();
-      expect(next.state.phase, ListeningPhase.complete);
-      expect(next.state.scores, hasLength(3));
-      expect(next.state.sessionErrors, hasLength(2));
-      expect(next.saved, isNull);
-    });
-
-    test('a sentence left unanswered is asked again with renewed audio',
-        () async {
-      final env = _Env();
-      await env.start(length: 3);
-      await env.answerAndNext('first');
-      expect(env.state.item?.itemId, 'item-2');
-      await env.notifier.play(); // heard twice before leaving
-
-      await env.notifier.saveProgress(); // app paused
-      final progress = env.saved!;
-      expect(progress.completedCount, 1);
-      expect(progress.item?.itemId, 'item-2');
-
-      final next = _Env();
-      await next.resume(progress);
-
-      expect(next.state.phase, ListeningPhase.answering);
-      expect(next.state.index, 1);
-      expect(next.state.item?.itemId, 'item-2');
-      expect(next.repository.signed, ['user-1/item-2.wav']);
-      expect(next.player.played.single.$1,
-          'https://audio.test/signed/user-1/item-2.wav');
-      // Plays start over after the break.
-      expect(next.state.plays, 1);
-      // Only the sentence after it was generated.
-      expect(next.ai.generated, hasLength(1));
-    });
-
-    test('the old audio URL is kept when it cannot be renewed', () async {
-      final env = _Env();
-      await env.start(length: 3);
-      await env.answerAndNext('first');
-      await env.notifier.saveProgress();
-
-      final next = _Env()..repository.signError = Exception('offline');
-      await next.resume(env.saved!);
-
-      expect(next.state.item?.audioUrl, 'https://audio.test/item-2.wav');
-      expect(next.state.phase, ListeningPhase.answering);
-    });
-
-    test('an answer checked after the app was left still moves the place on',
-        () async {
-      final env = _Env();
-      await env.start(length: 3);
-      await env.answerAndNext('first');
-
-      final submitting = env.notifier.submit('second');
-      expect(env.state.phase, ListeningPhase.evaluating);
-      await env.notifier.saveProgress(); // paused while checking
-      await submitting;
-      await pumpEventQueue();
-
-      final progress = env.saved!;
-      expect(progress.completedCount, 2);
-      expect(progress.item, isNull);
-    });
-
-    test('saved progress is offered only in the same language', () async {
-      final env = _Env();
-      await env.start(length: 3);
-      await env.notifier.submit('first');
-      await pumpEventQueue();
-
-      expect(env.notifier.savedProgress('es'), isNotNull);
-      expect(env.notifier.savedProgress('Japanese'), isNull);
-
-      await env.notifier.clearProgress();
-      expect(env.notifier.savedProgress('Spanish'), isNull);
-    });
-  });
-
   group('deck words', () {
     test('every sentence is built around a deck word of the language',
         () async {
@@ -647,6 +522,170 @@ void main() {
 
       expect(env.state.phase, ListeningPhase.answering);
       expect(env.state.item?.target, isNotNull);
+    });
+  });
+
+  group('resume', () {
+    test('a resumed session goes on with the deck words not heard yet',
+        () async {
+      // Words in pool order: w1 for the first sentence, w2 prepared next.
+      final first = _Env(firstWordFirst: true);
+      await first.start(length: 3);
+      await first.notifier.submit('first');
+      await pumpEventQueue();
+
+      final progress = first.saved!;
+      // Only the sentence that was heard counts, not the prepared one.
+      expect(progress.sessionWords, ['w1']);
+
+      final second = _Env(firstWordFirst: true);
+      await second.resume(progress);
+      expect(second.state.phase, ListeningPhase.answering);
+      expect(second.requestedWords.first, 'w2');
+    });
+
+    test('a resumed session keeps the level it started at for its words',
+        () async {
+      final first = _Env();
+      await first.start(length: 3, startBand: CefrBand.b1);
+      await first.notifier.submit('first');
+      await pumpEventQueue();
+
+      // Only a C1 word now: above the B1 the session started at.
+      final second = _Env(pools: {
+        'Spanish': const [
+          ListeningWord(vocabularyId: 'c1', word: 'c1', band: CefrBand.c1),
+        ],
+      });
+      await second.resume(first.saved!);
+      expect(second.ai.generated, isEmpty);
+      expect(
+        second.state.error,
+        isA<NoListeningWordsException>().having((e) => e.level, 'level', 'B1'),
+      );
+    });
+
+    test('nothing is saved before the first answer', () async {
+      final env = _Env();
+      await env.start();
+
+      await env.notifier.saveProgress(); // app paused
+      expect(env.saved, isNull);
+    });
+
+    test('each answer saves the place; resuming goes on with the next sentence',
+        () async {
+      final env = _Env();
+      await env.start(length: 3);
+      await env.notifier.submit('first');
+      await pumpEventQueue();
+
+      final progress = env.saved!;
+      expect(progress.language, 'Spanish');
+      expect(progress.topic, 'travel');
+      expect(progress.completedCount, 1);
+      expect(progress.remainingCount, 2);
+      expect(progress.ability, env.state.ability);
+      expect(progress.startAbility, 3.5);
+      expect(progress.sessionErrors, [ListeningErrorType.properNoun]);
+      // Answered: the next sentence is a new one.
+      expect(progress.item, isNull);
+
+      final next = _Env();
+      await next.resume(progress);
+
+      final state = next.state;
+      expect(state.phase, ListeningPhase.answering);
+      expect(state.index, 1);
+      expect(state.length, 3);
+      expect(state.scores, progress.scores);
+      // The level goes on from the last answer; the summary compares with
+      // where the session started.
+      expect(state.ability, progress.ability);
+      expect(state.startAbility, 3.5);
+      expect(next.ai.generated.first.topic, 'travel');
+      expect(next.ai.generated.first.nativeLanguage, 'Korean');
+
+      // Finish: the summary covers the whole session, the place is cleared.
+      await next.answerAndNext('second');
+      next.notifier.skip();
+      await next.notifier.next();
+      await pumpEventQueue();
+      expect(next.state.phase, ListeningPhase.complete);
+      expect(next.state.scores, hasLength(3));
+      expect(next.state.sessionErrors, hasLength(2));
+      expect(next.saved, isNull);
+    });
+
+    test('a sentence left unanswered is asked again with renewed audio',
+        () async {
+      final env = _Env();
+      await env.start(length: 3);
+      await env.answerAndNext('first');
+      expect(env.state.item?.itemId, 'item-2');
+      await env.notifier.play(); // heard twice before leaving
+
+      await env.notifier.saveProgress(); // app paused
+      final progress = env.saved!;
+      expect(progress.completedCount, 1);
+      expect(progress.item?.itemId, 'item-2');
+
+      final next = _Env();
+      await next.resume(progress);
+
+      expect(next.state.phase, ListeningPhase.answering);
+      expect(next.state.index, 1);
+      expect(next.state.item?.itemId, 'item-2');
+      expect(next.repository.signed, ['user-1/item-2.wav']);
+      expect(next.player.played.single.$1,
+          'https://audio.test/signed/user-1/item-2.wav');
+      // Plays start over after the break.
+      expect(next.state.plays, 1);
+      // Only the sentence after it was generated.
+      expect(next.ai.generated, hasLength(1));
+    });
+
+    test('the old audio URL is kept when it cannot be renewed', () async {
+      final env = _Env();
+      await env.start(length: 3);
+      await env.answerAndNext('first');
+      await env.notifier.saveProgress();
+
+      final next = _Env()..repository.signError = Exception('offline');
+      await next.resume(env.saved!);
+
+      expect(next.state.item?.audioUrl, 'https://audio.test/item-2.wav');
+      expect(next.state.phase, ListeningPhase.answering);
+    });
+
+    test('an answer checked after the app was left still moves the place on',
+        () async {
+      final env = _Env();
+      await env.start(length: 3);
+      await env.answerAndNext('first');
+
+      final submitting = env.notifier.submit('second');
+      expect(env.state.phase, ListeningPhase.evaluating);
+      await env.notifier.saveProgress(); // paused while checking
+      await submitting;
+      await pumpEventQueue();
+
+      final progress = env.saved!;
+      expect(progress.completedCount, 2);
+      expect(progress.item, isNull);
+    });
+
+    test('saved progress is offered only in the same language', () async {
+      final env = _Env();
+      await env.start(length: 3);
+      await env.notifier.submit('first');
+      await pumpEventQueue();
+
+      expect(env.notifier.savedProgress('es'), isNotNull);
+      expect(env.notifier.savedProgress('Japanese'), isNull);
+
+      await env.notifier.clearProgress();
+      expect(env.notifier.savedProgress('Spanish'), isNull);
     });
   });
 }

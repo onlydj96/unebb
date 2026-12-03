@@ -190,6 +190,7 @@ class ListeningSessionProgress {
     this.lastAnswerAt,
     this.unsavedCount = 0,
     this.item,
+    this.sessionWords = const [],
     required this.savedAt,
   });
 
@@ -222,6 +223,10 @@ class ListeningSessionProgress {
   /// The sentence that was on screen but not answered yet, asked again on
   /// resume. Null when the next sentence still has to be made.
   final ListeningItem? item;
+
+  /// The deck word of each sentence made so far, in order: a resumed session
+  /// goes on with the words not used yet (docs/LISTENING.md, "Deck words").
+  final List<String> sessionWords;
   final DateTime savedAt;
 
   int get completedCount => scores.length;
@@ -245,6 +250,7 @@ class ListeningSessionProgress {
         'last_answer_at': lastAnswerAt?.toUtc().toIso8601String(),
         'unsaved_count': unsavedCount,
         'item': item?.toJson(),
+        'session_words': sessionWords,
         'saved_at': savedAt.toIso8601String(),
       };
 
@@ -269,6 +275,11 @@ class ListeningSessionProgress {
       lastAnswerAt: lastAnswerAt == null ? null : DateTime.parse(lastAnswerAt),
       unsavedCount: json['unsaved_count'] as int? ?? 0,
       item: item == null ? null : ListeningItem.fromJson(item),
+      // Absent in progress saved before deck words.
+      sessionWords: [
+        for (final id in json['session_words'] as List<dynamic>? ?? const [])
+          if (id is String) id,
+      ],
       savedAt: DateTime.parse(json['saved_at'] as String),
     );
   }

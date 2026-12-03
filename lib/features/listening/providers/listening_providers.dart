@@ -433,6 +433,20 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
     await _showItem(epoch, index: 0, pending: null);
   }
 
+  /// Recently heard words only lower their odds: without them every word is
+  /// fresh.
+  Future<List<String>> _recentWords() async {
+    try {
+      return await _ref.read(listeningRepositoryProvider).recentWordIds(
+            _config.language,
+            limit: ListeningWordPicker.heardWindow,
+          );
+    } catch (e) {
+      AppLogger.warning('Recent listening words unavailable', details: e);
+      return const [];
+    }
+  }
+
   /// Goes on with an interrupted session: the answers so far count toward
   /// the summary, the level continues from the last answer, and a sentence
   /// left unanswered is asked again. Its plays start over, like a word
@@ -465,33 +479,26 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
       unsavedCount: progress.unsavedCount,
     ));
 
-    final List<ListeningErrorType> recentErrors;
+    // None of these throw: each falls back to a default.
+    _nativeLanguage = await readNativeLanguage(_ref);
+    final recentErrors = await _recentErrors();
+    final heard = await _recentWords();
+    final saved = progress.item;
+    final item = saved == null ? null : await _withFreshAudio(saved);
+    // The deck words can fail to load (offline without a cache).
     final List<ListeningWord> pool;
-    final List<String> heard;
-    final ListeningItem? item;
     try {
-      final nativeRead = readNativeLanguage(_ref);
-      final errorsRead = _recentErrors();
-      final poolRead =
-          _ref.read(listeningWordSourceProvider).pool(_config.language);
-      final heardRead = _recentWords();
-      final saved = progress.item;
-      final itemRead =
-          saved == null ? Future.value(null) : _withFreshAudio(saved);
-      await Future.wait<Object?>(
-          [nativeRead, errorsRead, poolRead, heardRead, itemRead]);
-      _nativeLanguage = await nativeRead;
-      recentErrors = await errorsRead;
-      pool = await poolRead;
-      heard = await heardRead;
-      item = await itemRead;
+      pool =
+          await _ref.read(listeningWordSourceProvider).pool(_config.language);
     } catch (e, st) {
       if (_isCurrent(epoch)) _fail(e, st, retry: () => resume(progress));
       return;
     }
     if (!_isCurrent(epoch)) return;
+    _weakSpots = _levels.weakSpots(recentErrors);
 
-    // The words stay those of the level the session started at.
+    // The words of the level the session started at, as when it began; the
+    // words it used so far wait their turn (docs/LISTENING.md).
     final level = CefrBand.fromLevel(progress.startDisplayBand);
     final eligible = _picker.eligible(pool, level);
     if (eligible.isEmpty) {
@@ -507,11 +514,10 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
     }
     _pool = eligible;
     _recentlyHeard = heard.toSet();
-    _sessionWords.clear();
-    // The sentence asked again keeps its word out of the next one.
-    final target = item?.target;
-    if (target != null) _sessionWords.add(target.vocabularyId);
-    _weakSpots = _levels.weakSpots(recentErrors);
+    _sessionWords
+      ..clear()
+      ..addAll(progress.sessionWords);
+
     await _showItem(
       epoch,
       index: index,
@@ -583,6 +589,9 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
         unsavedCount: state.unsavedCount,
         // The sentence on screen, as long as it is not answered.
         item: state.index == answered ? state.item : null,
+        // The words of the sentences shown so far; one prepared in advance
+        // but never heard is made again on resume, maybe with another word.
+        sessionWords: _sessionWords.take(state.index + 1).toList(),
         savedAt: DateTime.now(),
       ));
     } catch (e) {
@@ -596,20 +605,6 @@ class ListeningSessionNotifier extends StateNotifier<ListeningSessionState> {
       await _ref.read(cacheServiceProvider).clearListeningProgress();
     } catch (e) {
       AppLogger.warning('Failed to clear listening progress', details: e);
-    }
-  }
-
-  /// Recently heard words only lower their odds: without them every word is
-  /// fresh.
-  Future<List<String>> _recentWords() async {
-    try {
-      return await _ref.read(listeningRepositoryProvider).recentWordIds(
-            _config.language,
-            limit: ListeningWordPicker.heardWindow,
-          );
-    } catch (e) {
-      AppLogger.warning('Recent listening words unavailable', details: e);
-      return const [];
     }
   }
 
