@@ -3,7 +3,27 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import { strictSchemaProblems } from "../_shared/openai.ts";
+import { WORD_LEVEL_RULE } from "../_shared/word_level.ts";
 import { buildExplanationRequest, EXPLANATION_SCHEMA } from "./prompt.ts";
+
+test("the explanation also places the word on the CEFR scale", () => {
+  const schema = EXPLANATION_SCHEMA as {
+    properties: Record<string, unknown>;
+    required: string[];
+  };
+  assert.deepEqual(schema.properties.cefr_band, {
+    type: "string",
+    enum: ["A1", "A2", "B1", "B2", "C1", "C2"],
+  });
+  assert.ok(schema.required.includes("cefr_band"));
+
+  const request = buildExplanationRequest("deadline", "English", "Korean");
+  const [system, user] = request.messages as { role: string; content: string }[];
+  assert.ok(user.content.includes('"cefr_band"'));
+  assert.ok(user.content.includes(WORD_LEVEL_RULE));
+  // The system prompt stays static (cacheable).
+  assert.ok(!system.content.includes("CEFR"));
+});
 
 test("the explanation schema is valid for Structured Outputs strict mode", () => {
   assert.deepEqual(strictSchemaProblems(EXPLANATION_SCHEMA), []);

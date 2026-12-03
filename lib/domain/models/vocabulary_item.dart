@@ -20,6 +20,11 @@ abstract class VocabularyItem with _$VocabularyItem {
     List<String>? synonyms,
     List<String>? collocations,
     List<String>? commonMistakes,
+
+    /// CEFR band of the word, 1–6 = A1–C2, assigned by the server
+    /// (generate-explanation, classify-word-levels); null until assigned.
+    /// Only a weight for choosing listening words (docs/LISTENING.md).
+    int? cefrBand,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) = _VocabularyItem;

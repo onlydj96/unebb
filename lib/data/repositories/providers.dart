@@ -10,6 +10,7 @@ import 'package:unebb/data/services/ai_evaluation_service.dart';
 import 'package:unebb/data/services/ai_explanation_service.dart';
 import 'package:unebb/data/services/ai_listening_service.dart';
 import 'package:unebb/data/services/ai_question_service.dart';
+import 'package:unebb/data/services/word_level_service.dart';
 import 'package:unebb/domain/repositories/deck_repository.dart';
 import 'package:unebb/domain/repositories/error_pattern_repository.dart';
 import 'package:unebb/domain/repositories/listening_repository.dart';
@@ -55,6 +56,10 @@ final aiEvaluationServiceProvider = Provider<AiEvaluationService>((ref) {
 
 final aiQuestionServiceProvider = Provider<AiQuestionService>((ref) {
   return AiQuestionService(ref.read(supabaseClientProvider));
+});
+
+final wordLevelServiceProvider = Provider<WordLevelService>((ref) {
+  return WordLevelService(ref.read(supabaseClientProvider));
 });
 
 final errorPatternRepositoryProvider = Provider<ErrorPatternRepository>((ref) {
