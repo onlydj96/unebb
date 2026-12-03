@@ -1,14 +1,18 @@
 // Flow tests for ListeningSessionNotifier: the real state machine against
 // in-memory fakes (no Supabase, no network, no audio device).
 
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:unebb/core/exceptions/app_exceptions.dart';
 import 'package:unebb/core/services/cache_service.dart';
 import 'package:unebb/data/repositories/providers.dart';
 import 'package:unebb/domain/models/listening_enums.dart';
 import 'package:unebb/domain/models/listening_profile.dart';
+import 'package:unebb/domain/services/listening_word_picker.dart';
 import 'package:unebb/features/auth/providers/auth_provider.dart';
 import 'package:unebb/features/auth/providers/profile_provider.dart';
 import 'package:unebb/features/listening/providers/listening_providers.dart';
@@ -16,17 +20,41 @@ import 'package:unebb/features/listening/providers/listening_providers.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/listening_fakes.dart';
 
+/// Always draws the first candidate (the pool's order).
+class _FirstRandom implements math.Random {
+  @override
+  double nextDouble() => 0;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
+}
+
 class _Env {
-  _Env({ListeningProfile? profile, List<ListeningErrorType>? recentErrors})
-      : repository = FakeListeningRepository(
+  _Env({
+    ListeningProfile? profile,
+    List<ListeningErrorType>? recentErrors,
+    Map<String, List<ListeningWord>>? pools,
+    this.firstWordFirst = false,
+  })  : repository = FakeListeningRepository(
           profile: profile,
           recentErrors: recentErrors ?? const [],
-        );
+        ),
+        words = FakeListeningWordSource(pools);
 
   final FakeListeningRepository repository;
+  final FakeListeningWordSource words;
   final ai = FakeListeningAiService();
   final player = FakeListeningAudioPlayer();
+
+  /// Draw words in pool order instead of at random.
+  final bool firstWordFirst;
   late final ProviderContainer container;
+
+  List<String?> get requestedWords =>
+      [for (final request in ai.generated) request.vocabularyId];
 
   ListeningSessionNotifier get notifier =>
       container.read(listeningSessionProvider.notifier);
@@ -43,6 +71,10 @@ class _Env {
       listeningRepositoryProvider.overrideWithValue(repository),
       listeningAiServiceProvider.overrideWithValue(ai),
       listeningAudioPlayerProvider.overrideWithValue(player),
+      listeningWordSourceProvider.overrideWithValue(words),
+      if (firstWordFirst)
+        listeningWordPickerProvider
+            .overrideWithValue(ListeningWordPicker(random: _FirstRandom())),
       profileProvider.overrideWith((ref) async => const UserProfile(
             id: kTestUserId,
             displayName: 'Tester',
@@ -476,6 +508,145 @@ void main() {
 
       await env.notifier.clearProgress();
       expect(env.notifier.savedProgress('Spanish'), isNull);
+    });
+  });
+
+  group('deck words', () {
+    test('every sentence is built around a deck word of the language',
+        () async {
+      final env = _Env();
+      await env.start();
+
+      expect(env.words.asked, ['Spanish']);
+      // The current item and the prepared one: two different words.
+      expect(env.requestedWords, hasLength(2));
+      expect(env.requestedWords.toSet(), hasLength(2));
+      expect(env.requestedWords.every({'w1', 'w2', 'w3'}.contains), isTrue);
+      expect(env.state.item?.target?.vocabularyId, env.requestedWords.first);
+      // The words heard lately are asked for once, for the language.
+      expect(env.repository.recentWordQueries, [('Spanish', 10)]);
+    });
+
+    test(
+        'a word comes back only after every word was used, never twice '
+        'in a row', () async {
+      final env = _Env(pools: {'Spanish': spanishWords(2)});
+      await env.start(length: 3);
+      for (var i = 0; i < 2; i++) {
+        env.notifier.skip();
+        await env.notifier.next();
+        await pumpEventQueue();
+      }
+
+      final words = env.requestedWords;
+      expect(words, hasLength(3));
+      expect(words[1], isNot(words[0]));
+      expect(words[2], words[0]);
+    });
+
+    test('a word the generator cannot use is replaced once', () async {
+      final env = _Env(firstWordFirst: true);
+      env.ai.unusableWords.add('w1');
+      await env.start();
+
+      expect(env.requestedWords.take(2), ['w1', 'w2']);
+      expect(env.state.phase, ListeningPhase.answering);
+      expect(env.state.item?.target?.vocabularyId, 'w2');
+    });
+
+    test('a second word the generator cannot use shows the error', () async {
+      final env = _Env(firstWordFirst: true);
+      env.ai.unusableWords.addAll({'w1', 'w2'});
+      await env.start();
+
+      expect(env.requestedWords, ['w1', 'w2']);
+      expect(env.state.phase, ListeningPhase.error);
+      expect(env.state.error, isA<ListeningWordNotUsedException>());
+    });
+
+    test('without deck words in the language nothing is generated', () async {
+      final env = _Env(pools: {'Japanese': spanishWords()});
+      await env.start(language: 'Spanish');
+
+      expect(env.ai.generated, isEmpty);
+      expect(env.state.phase, ListeningPhase.error);
+      expect(
+        env.state.error,
+        isA<NoListeningWordsException>()
+            .having((e) => e.language, 'language', 'Spanish'),
+      );
+    });
+
+    test('only words at or below the learner\'s level come up', () async {
+      final env = _Env(pools: {
+        'Spanish': const [
+          ListeningWord(vocabularyId: 'a1', word: 'a1', band: CefrBand.a1),
+          ListeningWord(vocabularyId: 'b1', word: 'b1', band: CefrBand.b1),
+          ListeningWord(vocabularyId: 'b2', word: 'b2', band: CefrBand.b2),
+          ListeningWord(vocabularyId: 'new', word: 'new'), // not tagged yet
+        ],
+      });
+      await env.start(length: 4, startBand: CefrBand.b1);
+      for (var i = 0; i < 3; i++) {
+        env.notifier.skip();
+        await env.notifier.next();
+        await pumpEventQueue();
+      }
+
+      expect(env.requestedWords, hasLength(4));
+      expect(env.requestedWords.toSet(), {'a1', 'b1'});
+    });
+
+    test('a returning learner\'s shown level decides, for the whole session',
+        () async {
+      final env = _Env(
+        profile: const ListeningProfile(
+          language: 'Spanish',
+          ability: 2.5,
+          displayBand: 2,
+          attemptCount: 20,
+        ),
+        pools: {
+          'Spanish': const [
+            ListeningWord(vocabularyId: 'a2', word: 'a2', band: CefrBand.a2),
+            ListeningWord(vocabularyId: 'b1', word: 'b1', band: CefrBand.b1),
+          ],
+        },
+      );
+      await env.start(length: 2, startBand: null);
+
+      expect(env.requestedWords, ['a2', 'a2']);
+    });
+
+    test(
+        'without a word at the level nothing is generated, and the level '
+        'is named', () async {
+      final env = _Env(pools: {
+        'Spanish': const [
+          ListeningWord(vocabularyId: 'c1', word: 'c1', band: CefrBand.c1),
+          ListeningWord(vocabularyId: 'new', word: 'new'),
+        ],
+      });
+      await env.start(startBand: CefrBand.a2);
+
+      expect(env.ai.generated, isEmpty);
+      expect(env.state.phase, ListeningPhase.error);
+      expect(
+        env.state.error,
+        isA<NoListeningWordsException>()
+            .having((e) => e.language, 'language', 'Spanish')
+            .having((e) => e.level, 'level', 'A2'),
+      );
+    });
+
+    test('a failed read of the recent words does not stop the session',
+        () async {
+      final env = _Env();
+      env.repository.recentWordsError = Exception('offline');
+      await env.start();
+
+      expect(env.state.phase, ListeningPhase.answering);
+      expect(env.state.item?.target, isNotNull);
     });
   });
 }

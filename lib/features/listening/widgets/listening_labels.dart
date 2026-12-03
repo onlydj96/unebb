@@ -13,7 +13,14 @@ class ListeningTopic {
   String label(AppLocalizations l10n) => _label(l10n);
 }
 
+/// The "Auto" topic: the sentence's subject follows the learner's deck word
+/// (the word always wins over the topic, docs/LISTENING.md).
+const String kListeningAutoTopic =
+    "whatever everyday subject suits the learner's word";
+
+/// Auto first: it is the default.
 final listeningTopics = <ListeningTopic>[
+  ListeningTopic(kListeningAutoTopic, (l) => l.topicAuto),
   ListeningTopic('daily life', (l) => l.topicDailyLife),
   ListeningTopic('travel', (l) => l.topicTravel),
   ListeningTopic('food and restaurants', (l) => l.topicFood),

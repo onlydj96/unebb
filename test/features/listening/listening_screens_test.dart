@@ -7,8 +7,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:unebb/core/services/cache_service.dart';
 import 'package:unebb/data/repositories/providers.dart';
+import 'package:unebb/domain/models/deck.dart';
 import 'package:unebb/domain/models/listening_enums.dart';
 import 'package:unebb/domain/models/listening_profile.dart';
+import 'package:unebb/domain/models/vocabulary_item.dart';
+import 'package:unebb/domain/services/listening_word_picker.dart';
 import 'package:unebb/features/auth/providers/auth_provider.dart';
 import 'package:unebb/features/auth/providers/profile_provider.dart';
 import 'package:unebb/features/listening/providers/listening_providers.dart';
@@ -19,10 +22,15 @@ import '../../helpers/fakes.dart';
 import '../../helpers/listening_fakes.dart';
 import '../../helpers/test_app.dart';
 
+/// A Spanish deck with two tagged words unless [decks] / [words] are given.
 List<Override> _overrides({
   required FakeListeningRepository repository,
   FakeListeningAiService? ai,
   FakeListeningAudioPlayer? player,
+  List<Deck>? decks,
+  List<VocabularyItem>? words,
+  FakeWordLevelService? levels,
+  FakeListeningWordSource? wordSource,
 }) =>
     [
       currentUserIdProvider.overrideWithValue(kTestUserId),
@@ -33,6 +41,22 @@ List<Override> _overrides({
       listeningAudioPlayerProvider.overrideWithValue(
         player ?? FakeListeningAudioPlayer(),
       ),
+      listeningWordSourceProvider
+          .overrideWithValue(wordSource ?? FakeListeningWordSource()),
+      deckRepositoryProvider.overrideWithValue(
+        FakeDeckRepository(decks ?? [deck('es', language: 'Spanish')]),
+      ),
+      vocabularyRepositoryProvider.overrideWithValue(FakeVocabularyRepository(
+        words ??
+            [
+              vocab('a', deckId: 'es', language: 'Spanish', cefrBand: 1),
+              vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 2),
+            ],
+      )),
+      memoryStateRepositoryProvider
+          .overrideWithValue(FakeMemoryStateRepository()),
+      wordLevelServiceProvider
+          .overrideWithValue(levels ?? FakeWordLevelService()),
       profileProvider.overrideWith((ref) async => const UserProfile(
             id: kTestUserId,
             displayName: 'Tester',
@@ -40,6 +64,15 @@ List<Override> _overrides({
             learningLanguage: 'Spanish',
           )),
     ];
+
+Finder _chip(String label) => find.widgetWithText(ChoiceChip, label);
+
+/// The "Start listening" button (a FilledButton.icon).
+ButtonStyleButton _startButton(WidgetTester tester) =>
+    tester.widget<ButtonStyleButton>(find.ancestor(
+      of: find.text('Start listening'),
+      matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+    ));
 
 /// Lets async work and the 250 ms phase transitions finish (the loading
 /// animation repeats forever, so pumpAndSettle cannot be used).
@@ -88,6 +121,112 @@ void main() {
       expect(find.textContaining('12 sentences answered'), findsOneWidget);
       expect(find.text('WHERE SHOULD WE START?'), findsNothing);
     });
+
+    testWidgets(
+        'offers only the languages of decks with words, the last one '
+        'practised first', (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(
+          repository: FakeListeningRepository()..lastAnswerLanguage = 'es',
+          decks: [
+            deck('ja', language: 'Japanese'),
+            deck('es', language: 'Spanish'),
+            deck('en', language: 'English'), // empty
+          ],
+          words: [
+            vocab('a', deckId: 'ja', language: 'Japanese', cefrBand: 1),
+            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 1),
+            vocab('c', deckId: 'es', language: 'Spanish', cefrBand: 2),
+            vocab('d', language: 'English'), // no deck
+          ],
+        ),
+      ));
+      await _settle(tester);
+
+      expect(_chip('Japanese'), findsOneWidget);
+      expect(_chip('Spanish'), findsOneWidget);
+      expect(find.text('English'), findsNothing);
+      expect(tester.widget<ChoiceChip>(_chip('Spanish')).selected, isTrue);
+
+      await tester.tap(_chip('Japanese'));
+      await _settle(tester);
+      expect(tester.widget<ChoiceChip>(_chip('Japanese')).selected, isTrue);
+    });
+
+    testWidgets(
+        'says nothing about the words: the start is on whatever their levels',
+        (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(
+          repository: FakeListeningRepository(),
+          // Above the first-time A2 start, and one still without a level.
+          words: [
+            vocab('a', deckId: 'es', language: 'Spanish', cefrBand: 4),
+            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 5),
+          ],
+          levels: FakeWordLevelService()..error = Exception('offline'),
+        ),
+      ));
+      await _settle(tester);
+
+      expect(find.textContaining('or below'), findsNothing);
+      expect(find.textContaining('level of'), findsNothing);
+      expect(_startButton(tester).enabled, isTrue);
+    });
+
+    testWidgets('one language is shown without a toggle, Auto topic first',
+        (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(repository: FakeListeningRepository()),
+      ));
+      await _settle(tester);
+
+      expect(find.text('LANGUAGE'), findsOneWidget);
+      expect(find.text('Spanish'), findsOneWidget);
+      expect(_chip('Spanish'), findsNothing);
+      expect(tester.widget<ChoiceChip>(_chip('Auto')).selected, isTrue);
+    });
+
+    testWidgets('without deck words it points to the decks', (tester) async {
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(
+          repository: FakeListeningRepository(),
+          decks: [deck('es', language: 'Spanish')],
+          words: [vocab('a', language: 'Spanish')], // not in a deck
+        ),
+      ));
+      await _settle(tester);
+
+      expect(find.text('Listening is built from your decks'), findsOneWidget);
+      expect(find.text('Go to decks'), findsOneWidget);
+      expect(find.text('Start listening'), findsNothing);
+    });
+
+    testWidgets('deck words without a level are sent to be tagged',
+        (tester) async {
+      final levels = FakeWordLevelService();
+      await tester.pumpWidget(await testApp(
+        const ListeningHomeScreen(),
+        overrides: _overrides(
+          repository: FakeListeningRepository(),
+          levels: levels,
+          words: [
+            vocab('a', deckId: 'es', language: 'Spanish'),
+            vocab('b', deckId: 'es', language: 'Spanish', cefrBand: 2),
+            vocab('c', language: 'Spanish'), // no deck: never used
+          ],
+        ),
+      ));
+      await _settle(tester);
+
+      expect(levels.calls, [
+        ['a'],
+      ]);
+    });
   });
 
   group('session', () {
@@ -125,6 +264,15 @@ void main() {
       expect(find.text('You caught part of it'), findsOneWidget);
       expect(find.text('Mañana voy a comprar pan en la panadería.'),
           findsOneWidget);
+      // The deck word the sentence was built around is underlined.
+      final original = tester
+          .widget<Text>(find.text('Mañana voy a comprar pan en la panadería.'));
+      final spans = (original.textSpan! as TextSpan).children!;
+      final underlined = [
+        for (final span in spans.cast<TextSpan>())
+          if (span.style?.decoration == TextDecoration.underline) span.text,
+      ];
+      expect(underlined, ['pan']);
       expect(find.text('내일 빵집에서 빵을 살 거예요.'), findsOneWidget);
       expect(find.text('voy a comprar pan'), findsOneWidget);
       expect(find.text('장소'), findsOneWidget); // unit note
@@ -183,6 +331,41 @@ void main() {
       await tester.tap(find.text('Retry'));
       await _settle(tester);
       expect(find.text('What did you hear?'), findsOneWidget);
+    });
+
+    testWidgets(
+        'without a single word at the level the session says so, '
+        'with no retry', (tester) async {
+      final ai = FakeListeningAiService();
+      await tester.pumpWidget(await testApp(
+        const ListeningSessionScreen(
+          config: ListeningSessionConfig(
+            language: 'Spanish',
+            topic: 'travel',
+            length: 5,
+            startBand: CefrBand.a1,
+          ),
+        ),
+        overrides: _overrides(
+          repository: FakeListeningRepository(),
+          ai: ai,
+          wordSource: FakeListeningWordSource({
+            'Spanish': const [
+              ListeningWord(vocabularyId: 'c1', word: 'c1', band: CefrBand.c1),
+            ],
+          }),
+        ),
+      ));
+      await _settle(tester);
+
+      expect(ai.generated, isEmpty);
+      expect(
+        find.text('None of your Spanish words is at A1 or below yet. '
+            'Add easier words to practise at this level.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('Back'), findsOneWidget);
     });
   });
 

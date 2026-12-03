@@ -42,6 +42,38 @@ void main() {
       expect(item.units.first.meaning, '내일 아침');
       expect(item.audioDurationMs, 4080);
       expect(item.displayText, startsWith('明日(あした)'));
+      // Made without a deck word (v1 contract).
+      expect(item.target, isNull);
+    });
+
+    test('parses the deck word of a v2 item', () {
+      final item = ListeningItem.fromJson({
+        'item_id': 'item-1',
+        'language': 'Japanese',
+        'difficulty': 3.4,
+        'text': '駅で友達と会う。',
+        'display_text': '駅(えき)で友達(ともだち)と会(あ)う。',
+        'audio_url': 'https://x/item-1.wav',
+        'target': {
+          'vocabulary_id': 'word-1',
+          'word': '友達',
+          'form': '友達',
+          'display_form': '友達(ともだち)',
+        },
+      });
+      expect(
+        item.target,
+        const ListeningTarget(
+          vocabularyId: 'word-1',
+          word: '友達',
+          form: '友達',
+          displayForm: '友達(ともだち)',
+        ),
+      );
+      expect(
+        ListeningItem.fromJson({...item.toJson(), 'target': null}).target,
+        isNull,
+      );
     });
 
     test('tolerates an unknown importance', () {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:unebb/core/exceptions/app_exceptions.dart';
 import 'package:unebb/core/l10n/l10n.dart';
 import 'package:unebb/core/services/cache_service.dart';
 import 'package:unebb/core/theme/app_colors.dart';
@@ -216,13 +217,21 @@ class _ListeningSessionScreenState extends ConsumerState<ListeningSessionScreen>
                 title: state.error == null
                     ? l10n.errorGeneric
                     : friendlyErrorMessage(l10n, state.error!),
-                actions: [
-                  FilledButton(
-                    onPressed: _notifier.retry,
-                    child: Text(l10n.retry),
-                  ),
-                  OutlinedButton(onPressed: _close, child: Text(l10n.back)),
-                ],
+                // No word at the learner's level: trying again cannot help.
+                actions: state.error is NoListeningWordsException
+                    ? [
+                        FilledButton(onPressed: _close, child: Text(l10n.back)),
+                      ]
+                    : [
+                        FilledButton(
+                          onPressed: _notifier.retry,
+                          child: Text(l10n.retry),
+                        ),
+                        OutlinedButton(
+                          onPressed: _close,
+                          child: Text(l10n.back),
+                        ),
+                      ],
               ),
             _ => const BusyView(),
           },
@@ -447,8 +456,15 @@ class _ResultView extends StatelessWidget {
     final evaluation = state.evaluation;
     final update = state.lastUpdate;
     final transcription = state.transcriptionAccuracy;
-    final shownText =
-        item.displayText.isNotEmpty ? item.displayText : item.text;
+    final showsDisplayText = item.displayText.isNotEmpty;
+    final shownText = showsDisplayText ? item.displayText : item.text;
+    // The learner's deck word, where the shown text carries it.
+    final target = item.target;
+    final deckWord = target == null
+        ? ''
+        : showsDisplayText
+            ? target.displayForm
+            : target.form;
 
     return StepPage(
       actions: FilledButton(
@@ -507,7 +523,7 @@ class _ResultView extends StatelessWidget {
                     ],
                   ),
                 ),
-                Text(shownText, style: AppTypography.word),
+                _OriginalText(text: shownText, deckWord: deckWord),
                 const SizedBox(height: AppSpacing.md),
                 SectionLabel(l10n.listeningMeaning),
                 const SizedBox(height: AppSpacing.xs),
@@ -556,6 +572,41 @@ class _ResultView extends StatelessWidget {
           _ErrorTypeBadges(types: evaluation.errorTypes),
         ],
       ],
+    );
+  }
+}
+
+/// What was said, with the learner's deck word underlined — the only place
+/// listening points at the word (docs/LISTENING.md, "Deck words (v2)").
+class _OriginalText extends StatelessWidget {
+  const _OriginalText({required this.text, required this.deckWord});
+
+  final String text;
+
+  /// Empty, or not found in [text]: nothing is underlined.
+  final String deckWord;
+
+  @override
+  Widget build(BuildContext context) {
+    final start = deckWord.isEmpty ? -1 : text.indexOf(deckWord);
+    if (start < 0) return Text(text, style: AppTypography.word);
+    final end = start + deckWord.length;
+    return Text.rich(
+      TextSpan(
+        style: AppTypography.word,
+        children: [
+          TextSpan(text: text.substring(0, start)),
+          TextSpan(
+            text: text.substring(start, end),
+            style: const TextStyle(
+              decoration: TextDecoration.underline,
+              decorationColor: AppColors.mint,
+              decorationThickness: 2.5,
+            ),
+          ),
+          TextSpan(text: text.substring(end)),
+        ],
+      ),
     );
   }
 }

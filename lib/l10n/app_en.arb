@@ -359,6 +359,29 @@
   "topicHealth": "Health",
   "topicHobbies": "Hobbies",
   "topicNews": "News",
+  "topicAuto": "Auto",
+  "listeningNoWordsAtLevel": "None of your {language} words is at {level} or below yet. Add easier words to practise at this level.",
+  "@listeningNoWordsAtLevel": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      },
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningNoWordsTitle": "Listening is built from your decks",
+  "listeningNoWordsMessage": "Add words to a deck first. Every sentence you hear will contain one of them.",
+  "listeningGoToDecks": "Go to decks",
+  "listeningNoWords": "Add words to a {language} deck to practise listening in {language}.",
+  "@listeningNoWords": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
   "listeningCustomTopic": "Or type your own topic",
   "listeningLength": "Sentences per session",
   "listeningSentences": "{count} sentences",

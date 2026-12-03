@@ -10,6 +10,7 @@ import 'package:unebb/data/services/ai_evaluation_service.dart';
 import 'package:unebb/data/services/ai_explanation_service.dart';
 import 'package:unebb/data/services/ai_listening_service.dart';
 import 'package:unebb/data/services/ai_question_service.dart';
+import 'package:unebb/data/services/word_level_service.dart';
 import 'package:unebb/domain/repositories/deck_repository.dart';
 import 'package:unebb/domain/repositories/error_pattern_repository.dart';
 import 'package:unebb/domain/repositories/listening_repository.dart';
@@ -18,6 +19,7 @@ import 'package:unebb/domain/repositories/review_repository.dart';
 import 'package:unebb/domain/repositories/vocabulary_repository.dart';
 import 'package:unebb/domain/services/listening_level_service.dart';
 import 'package:unebb/domain/services/listening_scoring.dart';
+import 'package:unebb/domain/services/listening_word_picker.dart';
 import 'package:unebb/domain/services/memory_service.dart';
 import 'package:unebb/domain/services/review_queue_builder.dart';
 
@@ -57,6 +59,10 @@ final aiQuestionServiceProvider = Provider<AiQuestionService>((ref) {
   return AiQuestionService(ref.read(supabaseClientProvider));
 });
 
+final wordLevelServiceProvider = Provider<WordLevelService>((ref) {
+  return WordLevelService(ref.read(supabaseClientProvider));
+});
+
 final errorPatternRepositoryProvider = Provider<ErrorPatternRepository>((ref) {
   return SupabaseErrorPatternRepository(ref.read(supabaseClientProvider));
 });
@@ -79,4 +85,8 @@ final listeningLevelServiceProvider = Provider<ListeningLevelService>(
 
 final listeningScoringProvider = Provider<ListeningScoring>(
   (_) => const ListeningScoring(),
+);
+
+final listeningWordPickerProvider = Provider<ListeningWordPicker>(
+  (_) => ListeningWordPicker(),
 );

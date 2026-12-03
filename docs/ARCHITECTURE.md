@@ -155,7 +155,9 @@ Dependency direction: `features/` → `domain/` ← `data/`
 supabase/
 ├── functions/
 │   ├── _shared/          # Shared helpers (auth.ts: resolve the signed-in user;
-│   │                     #   openai.ts; tts.ts: Gemini speech synthesis)
+│   │                     #   openai.ts; tts.ts: Gemini speech synthesis;
+│   │                     #   word_level.ts: the CEFR band of a word)
+│   ├── classify-word-levels/
 │   ├── evaluate-answer/
 │   ├── evaluate-listening/
 │   ├── generate-explanation/

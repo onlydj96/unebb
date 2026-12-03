@@ -740,6 +740,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get topicNews => 'News';
 
   @override
+  String get topicAuto => 'Auto';
+
+  @override
+  String listeningNoWordsAtLevel(String language, String level) {
+    return 'None of your $language words is at $level or below yet. Add easier words to practise at this level.';
+  }
+
+  @override
+  String get listeningNoWordsTitle => 'Listening is built from your decks';
+
+  @override
+  String get listeningNoWordsMessage =>
+      'Add words to a deck first. Every sentence you hear will contain one of them.';
+
+  @override
+  String get listeningGoToDecks => 'Go to decks';
+
+  @override
+  String listeningNoWords(String language) {
+    return 'Add words to a $language deck to practise listening in $language.';
+  }
+
+  @override
   String get listeningCustomTopic => 'Or type your own topic';
 
   @override

@@ -56,6 +56,43 @@ export async function recentTexts(
   }
 }
 
+/** The caller's deck word an item is built around, or why it is missing. */
+export type WordRead =
+  | { found: true; word: string; language: string }
+  | { found: false; failed: boolean };
+
+/**
+ * The word and language of the caller's vocabulary item [vocabularyId]:
+ * `failed` when the read itself failed, otherwise not found (another user's
+ * word, or deleted).
+ */
+export async function readWord(
+  config: ServiceConfig,
+  userId: string,
+  vocabularyId: string,
+): Promise<WordRead> {
+  const query = `id=eq.${vocabularyId}&user_id=eq.${userId}&select=word,language`;
+  try {
+    const res = await fetch(`${config.url}/rest/v1/vocabulary_items?${query}`, {
+      headers: serviceHeaders(config),
+    });
+    if (!res.ok) {
+      console.error("Word read failed:", res.status, await res.text());
+      return { found: false, failed: true };
+    }
+    const rows = await res.json();
+    const row = (Array.isArray(rows) ? rows[0] : null) as
+      | { word?: unknown; language?: unknown }
+      | null;
+    const word = typeof row?.word === "string" ? row.word.trim() : "";
+    if (!word || typeof row?.language !== "string") return { found: false, failed: false };
+    return { found: true, word, language: row.language };
+  } catch (error) {
+    console.error("Word read failed:", error);
+    return { found: false, failed: true };
+  }
+}
+
 export async function uploadAudio(
   config: ServiceConfig,
   path: string,
@@ -137,6 +174,10 @@ export interface ItemRow {
   voice: string;
   audio_path: string;
   audio_duration_ms: number;
+  /** The deck word the text was built around (v2); null in v1 items. */
+  vocabulary_id: string | null;
+  /** That word as it was, and where the text carries it. */
+  target: { word: string; form: string; display_form: string } | null;
 }
 
 export async function insertItem(config: ServiceConfig, row: ItemRow): Promise<boolean> {

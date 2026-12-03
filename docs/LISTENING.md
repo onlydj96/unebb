@@ -6,6 +6,14 @@ writes what they understood — in their native language or in the target
 language — and gets partial credit for each piece of meaning they caught.
 The level adapts after every answer.
 
+> **Status (2026-12-03).** The sections up to "App" describe v1
+> (2026-11-30). **v2 — deck words** (every sentence is built around one of
+> the learner's deck words; only the languages of the learner's decks are
+> offered) is described in "Deck words (v2)" below, which states each v1
+> behaviour it changes. Both are implemented; v2 still needs its two
+> migrations and three Edge Functions deployed (tasks/PROGRESS.md,
+> Phase 22).
+
 The split of responsibilities follows docs/AI_EVALUATION.md:
 
 | Decision | Owner |
@@ -405,9 +413,273 @@ memory are different skills, and mixing them would corrupt SM-2 scheduling.
   newly signed audio URL (plays start over), otherwise the next one is
   generated. Nothing is kept before the first answer.
 
-## Follow-ups (not in this version)
+## Deck words (v2)
+
+**Implemented 2026-12-03** (tasks/PROGRESS.md, Phase 22). Decisions:
+BACKLOG DECISION-13 … 15.
+
+Listening is built from the learner's decks. Only the languages of the
+learner's decks are offered, and every sentence contains one of the
+learner's own words — only words at or below the learner's level. Word
+study and listening stay two separate skills and meet only in *what is
+heard*: a word reviewed this week soon comes up in a sentence, and harder
+words join as the listening level rises.
+
+Listening stays listening practice. v2 adds **no** word practice to it: no
+word quiz, no review button, no "caught / missed your word" verdict and no
+word statistics. Listening still never writes `memory_states`; it only reads
+when a word was last reviewed.
+
+### Who decides what (additions)
+
+| Decision | Owner |
+|---|---|
+| Which languages are offered | **App** — from the learner's decks |
+| Which deck word the next sentence contains | **App** — `ListeningWordPicker` (pure Dart, unit-tested, random source injected) |
+| A word's level (CEFR band) | LLM (`generate-explanation`, `classify-word-levels`), once per word |
+| Which words may come up | **App** — those at or below the learner's level (`ListeningWordPicker.eligible`) |
+| Writing the sentence around the word | LLM (`generate-listening-item`) |
+| Whether the word is in the sentence | `generate-listening-item`, deterministic check |
+
+### Flow (v2)
+
+```text
+Listening tab: language (from the decks) · topic (Auto by default) · session length
+  ↓
+session start: word pool of the language (untagged words tagged first, ≤ 20 s)
+               · words used by the last 10 items
+               → the words at or below the learner's level, kept for the session
+  ↓
+for every item (the first one and each prefetch):
+  ListeningLevelService.specFor(ability)          → spec (as v1)
+  ListeningWordPicker.pick(…)                     → one deck word
+  generate-listening-item (+ vocabulary_id)       → a sentence that contains it
+      word still missing after the retry → 422 → the app picks another word, once
+  ↓
+answer → evaluate → score → level update          (as v1)
+  ↓
+result: the deck word is underlined in the original; nothing else changes
+```
+
+### Languages offered
+
+- A language is offered when the learner has a deck in it that holds at
+  least one usable word (see "Word pool"). An empty deck offers nothing,
+  because there would be no word to put in a sentence.
+- The languages are chips (a toggle) in the order of the deck list, most
+  recently reviewed deck first. With one language, its name is shown without
+  a toggle.
+- Selected at first: the language of the learner's most recent listening
+  answer when it is offered, otherwise the first chip. (v1 offered all ten
+  supported languages and started from the profile's learning language.)
+- None offered → empty state ("Listening builds its sentences from your
+  decks' words") with a button to the deck list; no level and no start
+  button.
+- The level stays per language. A language that is no longer offered (its
+  decks deleted) keeps its `listening_profiles` row, and its level resumes
+  when a deck in the language comes back.
+
+### Word pool
+
+Read at session start: the words in the learner's decks whose deck language
+is the session language **and** whose own language is too (a word saved in
+another language than its deck is left out). Languages are compared after
+`SupportedLanguages.normalize`. Words without a deck are not used.
+
+### Word level (`vocabulary_items.cefr_band`)
+
+- 1–6 = A1–C2, the scale of the listening band, for every language
+  (Japanese, Chinese and Korean words are placed on the same scale). A
+  word's band and an item's band therefore compare directly.
+- `generate-explanation` assigns it as one more field of its structured
+  output, so the learner has nothing to do. It is reassigned whenever the
+  explanation is regenerated (spelling or language edited). Both paths use
+  one rule (`WORD_LEVEL_RULE`, `_shared/word_level.ts`), anchored on the
+  generator's band guide (~800 / 1,500 / 3,000 / 5,000 most common words …).
+- Words without a band (saved before bands existed, or whose explanation
+  failed) are tagged by the `classify-word-levels` Edge Function: request
+  `{ "vocabulary_ids": [uuid, …] }` (1–50 of the caller's words), response
+  `{ "levels": [{ "vocabulary_id", "cefr_band" }] }` with the bands
+  written. It reads only the caller's untagged words, classifies them in
+  one `gpt-4o-mini` call (strict JSON; the words numbered and JSON-quoted
+  as data) and writes one PATCH per band, never over a band set meanwhile.
+  The listening tab sends untagged deck words in the background
+  (`WordLevelBackfill`: 50 per call, each word once per app run).
+- The app never writes the band: it is left out of word updates.
+- NULL until tagged, and an untagged word never comes up. A session start
+  waits up to 20 s (`ListeningWordSource.levelWait`) for its language's
+  untagged words to be tagged; any left over stay out of that session.
+- The band decides which words may come up, so a wrong tag lets a word in
+  too early or keeps it out too long. It is not shown in the app yet.
+
+### Picking the word (`ListeningWordPicker`)
+
+First a filter, then a weighted lottery. Only words tagged at or below the
+learner's level may come up — a word above it never does, however few
+words are left. Among them, each candidate gets tickets and one is drawn
+with a probability proportional to its tickets. Always taking the top score
+would replay the same few words; the lottery lets every word come up now
+and then.
+
+```text
+eligible    the pool's words tagged at or below the learner's level: the
+            level shown when the session starts (the chosen start band the
+            first time), kept for the whole session
+candidates  the eligible words used least so far in this session (unused
+            words first, then every word in turn), never the previous item's
+            word while there are 2+
+
+tickets(w) = study(w) × heard(w)
+
+study   last reviewed ≤ 7 days ago     × 2
+        reviewed earlier               × 1
+        never reviewed                 × ½
+heard   used by one of the 10 items before this session   × ½   (≈ the previous session)
+        otherwise                                         × 1
+```
+
+Example, learner at B1:
+
+| Word | Band | Situation | Tickets |
+|---|---|---|---|
+| appointment | A2 | reviewed yesterday | 2 |
+| deadline | B1 | reviewed 5 days ago, used in the previous session | 2 × ½ = 1 |
+| reserve | A1 | reviewed 3 weeks ago | 1 |
+| negotiate | B2 | reviewed 3 weeks ago | — above the level |
+| ambiguous | C1 | never reviewed | — above the level |
+| deal | — | not tagged yet | — |
+
+appointment is drawn half the time, deadline and reserve a quarter each.
+negotiate joins once the learner reaches B2, ambiguous at C1: harder words
+come in as the level rises.
+
+- The level is fixed when the session starts because the shown level moves
+  with hysteresis and can change during a session; a change applies from
+  the next session. (Within a session the item's own band can sit one below
+  the shown level for a while after a drop; the words stay those of the
+  level the session started at.)
+
+- "Last reviewed" is `memory_states.last_reviewed_at` (no row = never
+  reviewed), read only.
+- "Used by an item" is `listening_items.vocabulary_id` of the learner's 10
+  most recent items in the language, read at session start.
+- The constants are starting values, to be tuned with real sessions.
+
+### Writing the sentence
+
+- When the constraints pull apart, the priority is **the word = the level**
+  (both required), then the weak-spot focus, then the topic.
+- The word appears once, in whatever form the sentence needs (go → went,
+  食べる → 食べました).
+- The word is at or below the learner's level, so the v1 rule "no word or
+  structure above the level" holds for the whole text, the word included.
+  The item's difficulty is not adjusted for the word: every sentence now
+  holds one of the learner's words, so the ability adapts to exactly what
+  is practised.
+- The topic bends to the word, never the reverse. A new first topic preset,
+  **Auto**, is the default; it is sent as "whatever everyday subject suits
+  the learner's word". The v1 presets and the custom topic stay.
+- The word is text the learner typed. Like the topic, it is data in the
+  prompt, never instructions.
+
+### API changes — `generate-listening-item`
+
+Request, one new field:
+
+```json
+{ "vocabulary_id": "uuid" }
+```
+
+- The function reads the word from the caller's own `vocabulary_items` row:
+  404 when the row is not the caller's, 400 when its language is not
+  `language`, 500 when the read fails.
+- When the field is absent, the function behaves as in v1 (no deck word).
+  This is kept only so an older app build still works; the v2 app always
+  sends it.
+
+Response, one new field:
+
+```json
+"target": {
+  "vocabulary_id": "uuid",
+  "word": "友達",
+  "form": "友達",
+  "display_form": "友達(ともだち)"
+}
+```
+
+- `form` is the words of `text` that carry the learner's word, as spoken.
+  `display_form` is the same words in `display_text` (equal to `form`
+  outside Japanese). The app underlines the first occurrence of
+  `display_form`.
+- The item is usable only when `form` occurs in `text` (ignoring case; the
+  text's own spelling is kept). `display_form` is looked up in
+  `display_text`, then `form` itself; when neither is there it is "" and
+  nothing is underlined — a cosmetic loss, never a reason to reject the
+  item. A missing word is one more thing the one retry (shared with the
+  length check) asks for, and the reply that carries the word is kept. If
+  no reply carries it, the function returns **422** "Target word not used":
+  a sentence without the word is never served. Length stays best-effort as
+  in v1. The function does not check that `form` is a correct inflection
+  of the word, because irregular forms (go → went) cannot be checked
+  deterministically.
+- On a 422 the app picks another word (the failed one excluded) and asks
+  once more; a second failure shows the usual error view.
+
+### Data changes
+
+```text
+vocabulary_items   + cefr_band       smallint NULL, 1–6 (A1–C2), AI-assigned
+listening_items    + vocabulary_id   uuid NULL → vocabulary_items (on delete set null)
+                   + target          jsonb NULL   {word, form, display_form}
+```
+
+v1 items keep NULL in both new columns. Deleting a word leaves its items
+intact: `vocabulary_id` becomes NULL and `target.word` keeps the text.
+
+### App changes
+
+- Listening tab: language chips from the decks with the selection rules
+  above (`ListeningRepository.lastLanguage` gives the last answer's
+  language), the empty state, and topic chips with Auto first. The tab says
+  nothing about which words the sentences use: that follows from the level
+  (at C1 every word at or below C1, at A1 only the A1 words), and the start
+  button is on whenever the level is known.
+- Session: at the start the pool (`ListeningWordSource`: vocabulary, memory
+  states and decks, synced like a review session, untagged words tagged
+  first) and the recently heard words (`recentWordIds`) are read, and the
+  words at or below the shown level are kept. None →
+  `NoListeningWordsException`: the error view names the level when the
+  language has words ("None of your Spanish words is at A2 or below yet.
+  Add easier words to practise at this level.") and offers only Back. A
+  word is picked for every item (the first and each prefetch) and sent with
+  the request; on a 422 (`ListeningWordNotUsedException`) one other word is
+  tried.
+- Result: the deck word is underlined in the original (`display_form`, or
+  `form` when there is no display text). The rest of the result, the
+  session summary and the level update stay as in v1.
+
+### Edge cases
+
+| Situation | Behaviour |
+|---|---|
+| No deck with a usable word | Empty state; nothing to start |
+| Words in the language, but none at or below the learner's level | The session says so and offers only Back; a higher start band (first time) or easier words make it possible. A word above the level is never used instead |
+| Words whose level is not known yet | Not used; a session start waits up to 20 s for them to be tagged |
+| Fewer words than sentences in the session | The session runs; words repeat once every word has been used |
+| Only never-reviewed words | Used normally (all are at × ½, so their relative odds do not change) |
+| A word saved in another language than its deck, or a word without a deck | Not used |
+| The learner's word does not fit the spec's length | The word wins; the length is best-effort as in v1 |
+
+## Follow-ups (in neither v1 nor v2)
 
 - Voice answers (STT), adding unknown words from a sentence to a deck.
 - Compressed audio (WAV is ~48 KB per second) and an audio retention policy.
 - A shared item bank across learners (cuts TTS and LLM cost per learner).
+  It is less useful from v2 on, because sentences are built around each
+  learner's own words.
 - Manual level reset; listening statistics screen.
+- Deck words: choosing single decks, using words without a deck, showing a
+  word's level on its card and letting the learner correct it (the level
+  decides when a word may come up); tuning the word-picker constants on
+  real sessions.

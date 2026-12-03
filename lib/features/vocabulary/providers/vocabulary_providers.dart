@@ -361,6 +361,28 @@ class VocabularyNotifier extends AsyncNotifier<List<VocabularyItem>>
   /// Applies a row returned by the server (e.g. freshly generated AI content).
   void applyServerUpdate(VocabularyItem item) => _replace(item);
 
+  /// Applies word levels assigned by the server (classify-word-levels), by
+  /// vocabulary id; ids that are not in the list are ignored. The rows'
+  /// updated_at moved too, so the next delta sync brings the same values.
+  void applyLevels(Map<String, int> levels) {
+    final current = state.valueOrNull;
+    if (current == null || levels.isEmpty) return;
+    var changed = false;
+    final updatedList = <VocabularyItem>[];
+    for (final item in current) {
+      final band = levels[item.id];
+      if (band != null && band != item.cefrBand) {
+        changed = true;
+        updatedList.add(item.copyWith(cefrBand: band));
+      } else {
+        updatedList.add(item);
+      }
+    }
+    if (!changed) return;
+    state = AsyncData(updatedList);
+    ref.read(cacheServiceProvider).scheduleVocabularyList(updatedList);
+  }
+
   void _replace(VocabularyItem item) {
     final current = state.valueOrNull;
     if (current == null) return;

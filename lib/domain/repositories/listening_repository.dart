@@ -13,6 +13,15 @@ abstract interface class ListeningRepository {
     int limit = 30,
   });
 
+  /// The language of the learner's most recent answer, or null before the
+  /// first one.
+  Future<String?> lastLanguage();
+
+  /// The deck words of the learner's [limit] most recent items in
+  /// [language], newest first (the words heard recently). Items made
+  /// without a deck word are skipped.
+  Future<List<String>> recentWordIds(String language, {int limit = 10});
+
   /// Stores [attempt] and the new profile state in one atomic server call.
   Future<void> recordAttempt(ListeningAttempt attempt);
 

@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:unebb/data/services/ai_evaluation_service.dart';
 import 'package:unebb/data/services/ai_explanation_service.dart';
 import 'package:unebb/data/services/ai_question_service.dart';
+import 'package:unebb/data/services/word_level_service.dart';
 import 'package:unebb/domain/models/ai_evaluation.dart';
 import 'package:unebb/domain/models/deck.dart';
 import 'package:unebb/domain/models/memory_state.dart';
@@ -35,6 +36,7 @@ VocabularyItem vocab(
   String? definition = 'a definition',
   String? explanation = 'an explanation',
   String? pronunciation,
+  int? cefrBand,
   String userId = kTestUserId,
   DateTime? createdAt,
 }) {
@@ -49,6 +51,7 @@ VocabularyItem vocab(
     explanation: explanation,
     usage: definition == null ? null : 'usage of ${word ?? id}',
     examples: definition == null ? null : ['example for ${word ?? id}'],
+    cefrBand: cefrBand,
     createdAt: createdAt ?? _epoch,
     updatedAt: createdAt ?? _epoch,
   );
@@ -547,5 +550,23 @@ class FakeAiExplanationService implements AiExplanationService {
     );
     await vocabRepo.update(updated);
     return updated;
+  }
+}
+
+/// Tags every word it is sent: with [levels] when named, else [defaultBand].
+class FakeWordLevelService implements WordLevelService {
+  final List<List<String>> calls = [];
+  final Map<String, int> levels = {};
+  int defaultBand = 3;
+
+  /// When set, every call throws this.
+  Object? error;
+
+  @override
+  Future<Map<String, int>> classify(List<String> vocabularyIds) async {
+    calls.add([...vocabularyIds]);
+    final failure = error;
+    if (failure != null) throw failure;
+    return {for (final id in vocabularyIds) id: levels[id] ?? defaultBand};
   }
 }

@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:unebb/core/exceptions/app_exceptions.dart';
 import 'package:unebb/data/services/ai_listening_service.dart';
 import 'package:unebb/data/services/listening_audio_player.dart';
 import 'package:unebb/domain/models/listening_attempt.dart';
@@ -11,13 +12,42 @@ import 'package:unebb/domain/models/listening_item.dart';
 import 'package:unebb/domain/models/listening_profile.dart';
 import 'package:unebb/domain/models/listening_spec.dart';
 import 'package:unebb/domain/repositories/listening_repository.dart';
+import 'package:unebb/domain/services/listening_word_picker.dart';
+import 'package:unebb/features/listening/providers/listening_providers.dart';
 
-/// Three units: u1 core, u2 and u3 detail.
+/// [count] Spanish deck words, w1 … wN, at A2.
+List<ListeningWord> spanishWords([int count = 3]) => [
+      for (var i = 1; i <= count; i++)
+        ListeningWord(
+          vocabularyId: 'w$i',
+          word: 'palabra $i',
+          band: CefrBand.a2,
+        ),
+    ];
+
+/// Deck words by language: three Spanish words unless given.
+class FakeListeningWordSource implements ListeningWordSource {
+  FakeListeningWordSource([Map<String, List<ListeningWord>>? pools])
+      : pools = pools ?? {'Spanish': spanishWords()};
+
+  final Map<String, List<ListeningWord>> pools;
+  final List<String> asked = [];
+
+  @override
+  Future<List<ListeningWord>> pool(String language) async {
+    asked.add(language);
+    return pools[language] ?? const [];
+  }
+}
+
+/// Three units: u1 core, u2 and u3 detail. With [target] the sentence is
+/// built around that deck word.
 ListeningItem listeningItem(
   String id, {
   double difficulty = 3.5,
   String language = 'Spanish',
   int audioDurationMs = 3000,
+  ListeningTarget? target,
 }) {
   return ListeningItem(
     itemId: id,
@@ -40,6 +70,7 @@ ListeningItem listeningItem(
     audioUrl: 'https://audio.test/$id.wav',
     audioPath: 'user-1/$id.wav',
     audioDurationMs: audioDurationMs,
+    target: target,
   );
 }
 
@@ -51,6 +82,7 @@ class GenerateRequest {
     required this.difficulty,
     required this.spec,
     required this.focus,
+    required this.vocabularyId,
   });
 
   final String language;
@@ -59,6 +91,7 @@ class GenerateRequest {
   final double difficulty;
   final ListeningSpec spec;
   final ListeningErrorType? focus;
+  final String? vocabularyId;
 }
 
 class FakeListeningAiService implements ListeningAiService {
@@ -84,6 +117,10 @@ class FakeListeningAiService implements ListeningAiService {
     feedback: '핵심은 잘 들었어요.',
   );
 
+  /// Words the generator cannot use: asking for one throws
+  /// [ListeningWordNotUsedException] (the function's 422).
+  final Set<String> unusableWords = {};
+
   @override
   Future<ListeningItem> generateItem({
     required String language,
@@ -92,6 +129,7 @@ class FakeListeningAiService implements ListeningAiService {
     required double difficulty,
     required ListeningSpec spec,
     ListeningErrorType? focus,
+    String? vocabularyId,
   }) async {
     generated.add(GenerateRequest(
       language: language,
@@ -100,14 +138,27 @@ class FakeListeningAiService implements ListeningAiService {
       difficulty: difficulty,
       spec: spec,
       focus: focus,
+      vocabularyId: vocabularyId,
     ));
     final callError = failGenerateCall.remove(generated.length);
     if (callError != null) throw callError;
     if (generateErrors.isNotEmpty) throw generateErrors.removeAt(0);
+    if (unusableWords.contains(vocabularyId)) {
+      throw const ListeningWordNotUsedException();
+    }
     return listeningItem(
       'item-${generated.length}',
       difficulty: difficulty,
       language: language,
+      // The fake sentence carries every word as "pan".
+      target: vocabularyId == null
+          ? null
+          : ListeningTarget(
+              vocabularyId: vocabularyId,
+              word: 'word-$vocabularyId',
+              form: 'pan',
+              displayForm: 'pan',
+            ),
     );
   }
 
@@ -123,11 +174,36 @@ class FakeListeningAiService implements ListeningAiService {
 }
 
 class FakeListeningRepository implements ListeningRepository {
-  FakeListeningRepository({this.profile, this.recentErrors = const []});
+  FakeListeningRepository({
+    this.profile,
+    this.recentErrors = const [],
+    this.recentWords = const [],
+  });
 
   ListeningProfile? profile;
   List<ListeningErrorType> recentErrors;
+
+  /// Deck words of the latest items, newest first.
+  List<String> recentWords;
+
+  /// The language of the latest answer.
+  String? lastAnswerLanguage;
+
+  @override
+  Future<String?> lastLanguage() async => lastAnswerLanguage;
+
+  /// When set, reading the recent words throws this.
+  Object? recentWordsError;
+  final List<(String language, int limit)> recentWordQueries = [];
   final List<ListeningAttempt> recorded = [];
+
+  @override
+  Future<List<String>> recentWordIds(String language, {int limit = 10}) async {
+    recentWordQueries.add((language, limit));
+    final error = recentWordsError;
+    if (error != null) throw error;
+    return recentWords.take(limit).toList();
+  }
 
   /// When set, every save throws this.
   Object? recordError;
