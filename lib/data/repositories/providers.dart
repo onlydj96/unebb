@@ -19,6 +19,7 @@ import 'package:unebb/domain/repositories/review_repository.dart';
 import 'package:unebb/domain/repositories/vocabulary_repository.dart';
 import 'package:unebb/domain/services/listening_level_service.dart';
 import 'package:unebb/domain/services/listening_scoring.dart';
+import 'package:unebb/domain/services/listening_word_picker.dart';
 import 'package:unebb/domain/services/memory_service.dart';
 import 'package:unebb/domain/services/review_queue_builder.dart';
 
@@ -84,4 +85,8 @@ final listeningLevelServiceProvider = Provider<ListeningLevelService>(
 
 final listeningScoringProvider = Provider<ListeningScoring>(
   (_) => const ListeningScoring(),
+);
+
+final listeningWordPickerProvider = Provider<ListeningWordPicker>(
+  (_) => ListeningWordPicker(),
 );
